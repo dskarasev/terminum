@@ -107,6 +107,7 @@ export async function liveAgentReply(page, { tmux, work, shots }) {
     await page.click(`#sessions .item[data-id$=":${previous}"]`);
   }
   await liveBlinkedTool(page, { tmux, work });
+  await liveCodexRendered(page, { tmux, work });
 }
 
 // A reply over a running tool whose dot Claude Code blinks (600 ms on, 600 ms off): the reply's
@@ -150,6 +151,36 @@ while True:
   } finally {
     tmux("kill-pane", "-t", pane);
     fs.rmSync(script, { force: true });
+    await page.click(`#sessions .item[data-id$=":${previous}"]`);
+  }
+}
+
+// A Codex reply as Codex prints it: a Mermaid fence it could not draw as its dim notice and the
+// source, a diagram it drew as box rows, the fences gone. The reply draws the first and keeps the
+// second's columns (AC-31).
+async function liveCodexRendered(page, { tmux, work }) {
+  const previous = await shownPane(page, { tmux, work });
+  const file = path.join(work, "codex.txt");
+  const art = ["┌───┐  ┌───┐", "│ A │  │ B │", "└┬──┘  └┬──┘", " │      ▲", " └──────┘"];
+  fs.writeFileSync(file, ["• ## Supervisor plan", "", "  1. Find the problem.", "  2. Fix it.", "",
+    "  \x1b[2mThis Mermaid diagram exceeds the terminal renderer's size limits.", "\x1b[0m  flowchart TD",
+    "      A[Events] --> B{Problem?}", "      B -->|Yes| C[Task]", "", "  Its own drawing:", "", ...art.map(t => "  " + t), "",
+    "  The final paragraph.", "", "› next", ""].join("\n"));
+  const pane = tmux("new-window", "-d", "-P", "-F", "#{pane_id}", "-n", "codex", "-c", work, `cat '${file}'; exec sleep 120`);
+  try {
+    await page.click(`#sessions .item[data-id$=":${pane}"]`);
+    const read = () => page.evaluate(() => {
+      const doc = [...document.querySelectorAll("#term .ln.wg-host")].find(el => el.textContent.includes("Supervisor plan"))
+        ?.shadowRoot?.querySelector(".body.markdown");
+      return { diagram: doc?.querySelectorAll("img.diagram").length ?? -1, notice: doc?.textContent.includes("This Mermaid") ?? null,
+        pre: [...(doc?.querySelectorAll("pre") ?? [])].map(p => p.textContent), end: doc?.lastElementChild?.textContent };
+    });
+    const ok = r => r.diagram === 1 && r.notice === false && r.pre.some(t => t.includes(art.join("\n"))) && r.end === "The final paragraph.";
+    check("AC-31 live: Codex's Mermaid fallback is drawn in its reply and its own drawing keeps its columns",
+      await until(async () => ok(await read())), JSON.stringify(await read()));
+  } finally {
+    tmux("kill-pane", "-t", pane);
+    fs.rmSync(file, { force: true });
     await page.click(`#sessions .item[data-id$=":${previous}"]`);
   }
 }

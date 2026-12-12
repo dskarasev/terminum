@@ -90,3 +90,40 @@ test("AC-31: a running tool's call ends the reply whether its dot is shown or bl
   const prose = plain([...reply.slice(0, -1), "  Name(s) of the parts follow.", "  ## More", "  - one"]);
   assert.equal(prose[0].to, 9, "indented text that only looks like a call, no result after it, stays in the reply");
 });
+
+// Codex draws a closed Mermaid fence itself; one it cannot draw it prints as a dim notice (wrapped
+// to the width) and the fence's source, the fence gone (codex-rs tui markdown_render/mermaid.rs).
+const plain = (lines) => message(lines.map(text => ({ text, eol: true, styled: false }))).found;
+const source = ["flowchart TD", "    A[Events] --> B{Problem?}", "", "    B -->|Yes| C[Task]"];
+
+test("AC-31: Codex's Mermaid fallback in a reply is a diagram fence; the prose after it stays prose", () => {
+  for (const notice of [["This Mermaid diagram exceeds the terminal renderer's size limits."],
+    ["This Mermaid diagram doesn't fit the", "current terminal width."],
+    ["This Mermaid diagram uses features the terminal renderer doesn't support."]]) {
+    const found = plain(["• ## Plan", "", "  - one", "  - two", "", ...notice.map(t => "  " + t), ...source.map(t => t && "  " + t), "",
+      "  Signals feed the problem.", "", "› next"]);
+    assert.deepEqual(found.map(r => [r.kind, r.from]), [["markdown", 0]]);
+    assert.ok(found[0].text.includes(["```mermaid", ...source, "```", "", "Signals feed the problem."].join("\n")), found[0].text);
+    assert.ok(!found[0].text.includes("This Mermaid"), "the notice is Codex's, not the document's");
+  }
+});
+
+test("AC-31: Codex's Mermaid fallback alone, in a quote or a list item, is drawn; look-alikes are not", () => {
+  const alone = plain(["• This Mermaid diagram exceeds the terminal renderer's size limits.", "  pie", '  "Cats": 2']);
+  assert.equal(alone[0]?.text, ["```mermaid", "pie", '"Cats": 2', "```"].join("\n"));
+  const quoted = plain(["• ## Diagram", "  > This Mermaid diagram uses features the", "  > terminal renderer doesn't support.", "  > pie", '  > "Cats": 2']);
+  assert.ok(quoted[0].text.endsWith(["> ```mermaid", "> pie", '> "Cats": 2', "> ```"].join("\n")), quoted[0].text);
+  const item = plain(["• ## Steps", "  - Diagram:", "", "    This Mermaid diagram exceeds the terminal renderer's size limits.", "    flowchart LR", "    A --> B", "", "  Done."]);
+  assert.ok(item[0].text.includes(["  ```mermaid", "  flowchart LR", "  A --> B", "  ```", "", "Done."].join("\n")), item[0].text);
+  for (const lines of [["• ## Notes", "  - a", "  This Mermaid diagram is too large for the slide.", "  flowchart TD"],
+    ["• ## Notes", "  - a", "  This Mermaid diagram exceeds the terminal renderer's size limits.", ""]])
+    assert.ok(!plain(lines)[0].text.includes("```mermaid"), lines[2]);
+});
+
+test("AC-31: a drawing in a reply (Codex's own diagram, a tree) keeps its rows as written", () => {
+  const art = ["┌───┐  ┌───┐", "│ A │  │ B │", "└┬──┘  └┬──┘", " │      ▲", " └──────┘"];
+  const found = plain(["• ## Flow", "", "  - one", "  - two", "", ...art.map(t => "    " + t), "", "  Done."]);
+  assert.ok(found[0].text.includes(["  ```text", ...art.map(t => "  " + t), "  ```", "", "Done."].join("\n")), found[0].text);
+  const two = plain(["• ## Flow", "  - one", "  - two", "  a ── b", "  c ── d"]);
+  assert.ok(!two[0].text.includes("```"), "two drawn lines are prose");
+});

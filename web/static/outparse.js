@@ -6,6 +6,7 @@
 import { drawnTable, insideBox, tableMarkdown, tableTop } from "./drawntable.js";
 import { markRow, restoreLabels, widgetSource } from "./widgetlinks.js";
 import { diffTable } from "./difftable.js";
+import { codexMermaid, drawing } from "./agentblocks.js";
 
 export const MAX_LINES = 2000;      // a longer region stays plain text (rendering it would cost more than it gives)
 const GAP = 6;               // the most lines of plain prose between two Markdown signs of one document
@@ -372,16 +373,26 @@ function agentReply(original, start, links) {
   const first = original[start].text.replace(REPLY, "");
   if (TOOL_CALL.test(first)) return null;
   let prose = [], literal = [], close = null;
-  let signs = 0, blocks = 0, heading = false, to = null;
+  let signs = 0, blocks = 0, heading = false, diagram = false, to = null;
   const chunks = [], display = links.length ? [] : null;
   const emit = (text, marked = text) => { chunks.push(text); display?.push(marked); };
   function flushProse() {
-    const lines = joinTableRows(prose);
+    const lines = joinTableRows(prose), texts = lines.map(l => l.text);
     for (let j = 0; j < lines.length; j++) {
       const t = lines[j].text;
       const drawn = drawnTable(lines, j, MAX_LINES);
       const table = drawn || pipeTable(lines, j);
-      if (table) {
+      // what the agent rendered itself, its fence gone: a diagram's source, a drawing
+      const mermaid = !table && codexMermaid(texts, j);
+      const block = mermaid || (!table && drawing(texts, j));
+      if (block) {
+        if (chunks.at(-1)?.trim()) emit("");
+        emit(block.text);
+        if (lines[block.to + 1]?.text.trim()) emit("");
+        blocks++;
+        diagram ||= !!mermaid;
+        j = block.to;
+      } else if (table) {
         const indent = t.match(/^ */)[0];
         const source = drawn ? tableMarkdown(drawn).split("\n").map(row => indent + row) : lines.slice(j, table.to + 1).map(l => l.text);
         const raw = source.join("\n");
@@ -437,7 +448,7 @@ function agentReply(original, start, links) {
   }
   flushProse();
   while (chunks.length && !chunks.at(-1).trim()) { chunks.pop(); display?.pop(); }
-  return { boundary: original[k]?.from ?? Infinity, to, display: display?.join("\n"), text: (heading || signs >= 2 || (signs && blocks)) && chunks.join("\n") };
+  return { boundary: original[k]?.from ?? Infinity, to, display: display?.join("\n"), text: (heading || diagram || signs >= 2 || (signs && blocks)) && chunks.join("\n") };
 }
 
 // "  Name(…" is a running tool's call while Claude Code blinks its dot off (600 ms of each 1.2 s),
