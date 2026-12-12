@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { restoreLabels } from "../static/widgetlinks.js";
 import { scan } from "../static/outparse.js";
+import { inkOf } from "../static/agentblocks.js";
 
 const rows = (lines) => lines.map((text, i) => ({ text, eol: true, styled: i % 3 === 0 }));
 const message = (lines) => scan(lines, lines.length, lines.length, true);
@@ -126,4 +127,42 @@ test("AC-31: a drawing in a reply (Codex's own diagram, a tree) keeps its rows a
   assert.ok(found[0].text.includes(["  ```text", ...art.map(t => "  " + t), "  ```", "", "Done."].join("\n")), found[0].text);
   const two = plain(["• ## Flow", "  - one", "  - two", "  a ── b", "  c ── d"]);
   assert.ok(!two[0].text.includes("```"), "two drawn lines are prose");
+});
+
+// Codex prints a fence of a language it knows without its fence lines, every token in a 24-bit
+// color, spaces too (codex-rs tui render/highlight.rs); prose stays in the terminal's color.
+const BLUE = "#89b4fa", TEXT = "#cdd6f4", TEAL = "#94e2d5", GREEN = "#a6e3a1";
+const inked = (runs, eol = true) => { const text = runs.map(r => r[0]).join(""); return { text, eol, styled: runs.some(r => r[1] != null), ink: inkOf(runs) }; };
+const prose = (text) => inked([[text, null]]);
+const shell = (indent, cmd, arg) => inked([[indent, null], [cmd, BLUE], [" ", TEXT], [arg, GREEN], [";", TEAL]]);
+
+test("AC-31: code Codex highlighted in a reply is a fence keeping its lines; blank lines inside are its own", () => {
+  const found = message([prose("• ## Steps"), prose(""), prose("  Run this:"), prose(""),
+    shell("  ", "cargo", "test"), inked([["", null]]), shell("      ", "make", "land"), prose(""), prose("  Done."), prose("› next")]).found;
+  assert.deepEqual(found.map(r => [r.kind, r.from]), [["markdown", 0]]);
+  assert.ok(found[0].text.includes(["Run this:", "", "```", "cargo test;", "", "    make land;", "```", "", "Done."].join("\n")), found[0].text);
+});
+
+test("AC-31: Codex's colored headings, strong text, list items and palette colors stay prose", () => {
+  const H = 1, I = 4;
+  const cases = {
+    headings: [inked([["  ## Two", "#fab387", null, H]]), inked([["  ### Three", "#f9e2af", null, H | I]])],
+    strong: [inked([["  The whole sentence is strong.", "#f38ba8", null, H]]), inked([["  So is this one.", "#f38ba8", null, H]])],
+    items: [inked([["  ", null], ["• ", TEAL], ["flow.flaky", GREEN]]), inked([["  ", null], ["• ", TEAL], ["flow.failed", GREEN]])],
+    palette: [inked([["  ", null], ["Read 1 file", 246], [" · ", 246], ["1 failed", 211]])],
+    oneColor: [inked([["  just_one_token", GREEN]]), inked([["  another_one", GREEN]])],
+    touching: [prose("  Text right above:"), shell("  ", "cargo", "test")],
+  };
+  for (const [name, part] of Object.entries(cases)) {
+    const found = message([prose("• ## Notes"), prose("  - a"), prose("  - b"), prose(""), ...part, prose(""), prose("  End.")]).found;
+    assert.ok(!found[0].text.includes("```"), `${name}: ${found[0].text}`);
+  }
+});
+
+test("AC-31: a highlighted line tmux wrapped is one line of the code; prose wrapped with it is no code", () => {
+  const wrapped = [inked([["  ", null], ["echo", BLUE], [" ", TEXT]], false), inked([["one", GREEN]])];
+  const found = message([prose("• ## Steps"), prose("  - a"), prose("  - b"), prose(""), ...wrapped, prose(""), prose("  End.")]).found;
+  assert.ok(found[0].text.includes(["```", "echo one", "```"].join("\n")), found[0].text);
+  const mixed = [inked([["  ", null], ["echo", BLUE], [" ", TEXT]], false), prose("one")];
+  assert.ok(!message([prose("• ## Steps"), prose("  - a"), prose("  - b"), prose(""), ...mixed, prose(""), prose("  End.")]).found[0].text.includes("```"));
 });
