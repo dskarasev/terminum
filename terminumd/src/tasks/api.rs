@@ -97,6 +97,7 @@ pub(super) fn history_heard(app: &Shared, task: &str) {
 pub fn told(app: &Shared, task: &str) {
     change_heard(app, task);
     super::marks::read_later(app);
+    crate::dispatcher::closing::read_later(app);       // its session closes soon, or no more (terminum-dispatcher.md AC-299)
 }
 
 /// A link only to a session that is there: a page's picker can be older than the list (AC-133).

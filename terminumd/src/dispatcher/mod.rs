@@ -19,6 +19,7 @@ mod prerequisite;
 mod recent;
 mod carry;
 pub mod closed;
+pub mod closing;
 mod places;
 mod firstprompt;
 mod queue;
@@ -93,6 +94,7 @@ pub struct Dispatcher {
     /// say (terminum-agents.md AC-174); and whether they changed since the list was last asked to be read again
     managers: Mutex<HashSet<String>>,
     managers_changed: std::sync::atomic::AtomicBool,
+    closing: closing::Held,
     /// hooks' events, in the order they came (AC-131)
     events: hooks::Events,
     /// what terminum typed, by pane

@@ -15,6 +15,7 @@ import { arranged } from "./reorder.js";
 import { PROJECT_HUES, el, hueColor, iconButton, plural, pointerKey, projectColor, projectHue } from "./listparts.js";
 import { boardUrl, taskUrl } from "./tasklink.js";
 import { atWork } from "./cardstate.js";
+import { closingMark, overTasks } from "./closing.js";
 import { headWords, hostLine, hostState, hostsInside, innerLine } from "./navhost.js";
 
 // A coding agent's state: waiting for the user, failed; working is its bar's pulse (folderBar), done nothing
@@ -181,12 +182,16 @@ export function row(item, current, onPick, movable, child = false, marked = new 
     m.addEventListener("click", (e) => { e.stopPropagation(); openReport(reports[0]); });
     head.append(m);
   }
-  for (const task of taskMarksOf(item.id)) {
+  const open = taskMarksOf(item.id), over = overTasks(item, open);   // its done tasks stay while it closes (terminum-dispatcher.md AC-299)
+  for (const task of [...over, ...open]) {
     const t = el("span", "taskmark", task);
-    t.title = `Open ${task} on the board`;
+    if (over.includes(task)) { t.classList.add("over"); t.prepend(icon("check", 11)); }
+    t.title = over.includes(task) ? `${task} is done: open it on the board` : `Open ${task} on the board`;
     t.addEventListener("click", (e) => { e.stopPropagation(); if (opts.onTask) opts.onTask(task); else location.href = taskUrl(task); });
     head.append(t);
   }
+  const closing = closingMark(item);
+  if (closing) head.append(closing);
   if (item.plan) head.append(planPct(item, onPick));
   txt.append(head);
   if (item.plan) txt.append(planTrack(item.plan));

@@ -79,3 +79,7 @@
 /* a row's open task: opens its window on the board (terminum-kanban.md AC-113) */
 .item .taskmark { flex: none; white-space: nowrap; margin-left: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--r-xs); font-size: var(--fs-micro); font-weight: var(--fw-body); font-variant-numeric: tabular-nums; color: var(--muted); background: var(--surface-3); }
 @media (hover: hover) { .item .taskmark:hover { color: var(--t-fg); } }
+/* a session Dispatcher closes soon (terminum-dispatcher.md AC-299): its done tasks' marks stay, a clock says the time left */
+.item :is(.taskmark.over, .closing) .lu { margin-right: 2px; vertical-align: -1px; }
+.item .taskmark.over .lu { color: var(--ok); }
+.item .closing { flex: none; margin-left: var(--sp-1); white-space: nowrap; font-size: var(--fs-micro); font-variant-numeric: tabular-nums; color: var(--muted-text); }
