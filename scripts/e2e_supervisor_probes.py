@@ -4,12 +4,13 @@
 from contextlib import closing
 import json
 from pathlib import Path
+import shlex
 import sqlite3
 import subprocess
 import time
 
 from e2e_remote import api
-from e2e_ws import Terminumd, check, summary, wait_for
+from e2e_ws import BIN, Terminumd, check, summary, wait_for
 from testrun import free_port, own
 
 
@@ -62,6 +63,36 @@ def seeded_task(t, project, slug, commit, at):
         ]:
             db.execute("INSERT INTO events(id,task,at,author,kind,text,data) VALUES(?,?,?,?,?,'Fixture',?)",
                        ("probe-" + ident, task, when, who, kind, json.dumps(data)))
+
+
+def measured_repair(t, call, now):
+    """AC-298. The actual probe and Dispatcher with a private repo, server, pool and agent."""
+    repo = Path(t.root, "repair")
+    sha = seed(repo, now)
+    with (repo / ".git" / "terminum-gate.jsonl").open("w") as log:
+        for at in (now - DAY, now - 60):
+            print(json.dumps({"kind": "gate", "at": "", "at_unix": at, "commit": sha, "by": "rehearse",
+                              "steps": {"panel": {"result": "fail"}}}), file=log)
+    project = call("/api/task-projects", "POST", {"name": "Repair fixture", "dir": str(repo)})["id"]
+    root = f"/api/task-projects/{project}"
+    fake = Path(__file__).resolve().with_name("fake_agent.py")
+    prompts = repo / "prompts"
+    command = shlex.join(["python3", "-I", str(fake), BIN, "--kind", "claude", "--prompts", str(prompts)])
+    agent = call("/api/task-agents", "POST", {"project": project, "name": "Worker", "kind": "claude",
+                                               "command": command, "at_once": 1})["id"]
+    with closing(sqlite3.connect(Path(t.app, "kanban.sqlite"), timeout=10)) as db, db:
+        db.execute("INSERT INTO project_integration "
+                   "(project,is_on,target,check_line,publish_line,after_line,batch_most,check_minutes,agent_budget_minutes,red_rounds_most,prompt)"
+                   " VALUES (?,1,'main','true','','',4,90,60,3,'')", (project,))
+    call(root + "/auto", "PUT", {"on": True, "mode": "order", "default": agent, "improve": True,
+                                "supervisor_tasks": True, "severities": ["P0"], "wait_minutes": 0})
+    call(root + "/supervisor", "PUT", {"enabled": True})
+    rows = wait_for(lambda: call(root + "/supervisor/screen")["experiments"],
+                    lambda rows: rows and rows[0]["verdict"] == "running" and prompts.exists(), 60, 0.4, last=True)
+    call(root + "/auto", "PUT", {"on": False})
+    check("AC-298 two failed rehearsals reach one measured P1 through real Auto-Dispatch in P0-only mode",
+          len(rows) == 1 and rows[0]["metric"] == "panel.failure" and rows[0]["verdict"] == "running"
+          and prompts.exists() and rows[0]["task"] in prompts.read_text(), rows)
 
 
 def main():
@@ -170,6 +201,7 @@ def main():
         check("AC-261 integration off keeps tag cadence available and explains missing release lead time",
               lead["missing"] == "Project integration is off." and lead["current"] is None
               and metric(screen, "Release cadence", "Releases per month")["current"] > 2)
+        measured_repair(t, call, now)
     finally:
         t.cleanup()
     return summary()

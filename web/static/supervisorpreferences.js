@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Commercial
 // AC-222 project preferences. The unchanged parts of the server pack travel with a revisioned save.
 import { el } from "./listparts.js";
-import { TYPES } from "./taskattrs.js";
 import { alertLine, button, fillSelect } from "./kanbanutil.js";
 import { detectors } from "./supervisordetectors.js";
 import { actions, check, editor, fieldError, grid, hint, literal, dateValue, number, part, row, section, select, stack, text, tick, timeOf } from "./supervisorfields.js";
@@ -11,25 +10,6 @@ const TIERS = [["small", "Small"], ["medium", "Medium"], ["strong", "Strong"]];
 const INDICATORS = [["involvement", "Features per owner hour"], ["stability", "Stability"], ["lead_time", "Lead time"],
   ["releases", "Release cadence"], ["backlog", "Backlog"], ["cognitive_load", "Cognitive load"], ["operations", "Operational and strategic work"]];
 const lines = (value) => value.split("\n").map((line) => line.trim()).filter(Boolean);
-
-function allocation(edit, draft) {
-  const inputs = TYPES.map((kind) => number(draft.charter.allocation[kind] === undefined
-    ? null : Math.round(draft.charter.allocation[kind] * 1e12) / 1e10, { max: 100 }));
-  const before = inputs.map((node) => node.value);
-  edit.raw((out) => {
-    if (inputs.every((node, i) => node.value === before[i] && node.validity.valid)) return;
-    const shares = {};
-    for (const [i, node] of inputs.entries()) {
-      if (!node.validity.valid) fieldError(node, `${TYPES[i]} allocation`, node.validationMessage);
-      if (node.value !== "") shares[TYPES[i]] = Number(node.value) / 100;
-    }
-    if (Object.keys(shares).length && Math.abs(Object.values(shares).reduce((sum, n) => sum + n, 0) - 1) >= 1e-9) {
-      fieldError(inputs.find((node) => node.value !== "") ?? inputs[0], "Allocation target", "Shares must add up to 100%.");
-    }
-    out.charter.allocation = shares;
-  });
-  return grid(...inputs.map((node, i) => row(`${TYPES[i]}, %`, node)));
-}
 
 function outsideIndicators(edit, existing) {
   const entries = el("div", "sv-stack");
@@ -136,12 +116,9 @@ function charter(edit, saved, inputs, checks) {
     (v, out) => { out.charter[key] = v; }, timeOf);
   // AC-284: a manager's draft stays marked until the owner's Save
   const drafted = Boolean(saved.charter.drafted_by_manager);
-  const node = section("Charter and allocation",
+  const node = section("Project charter",
     ...(drafted ? [hint("The project's manager drafted this charter from its repository. Review it, then Save to make it yours.")] : []), ...fields, ...neverChecks(edit, saved, checks, inputs.get("never")),
-    date("Review priorities on", "priority_review_at"),
-    el("h3", null, "Allocation target"),
-    hint("Set the intended share of work by task type. Leave all shares empty to measure allocation without a target."),
-    allocation(edit, saved), date("Review allocation on", "allocation_review_at"));
+    date("Review priorities on", "priority_review_at"));
   node.open = drafted;
   return node;
 }
@@ -199,7 +176,7 @@ export function preferences(view, agents, { request, run }) {
     return edit.field(label, input, (v, out) => { out.charter.surfaces[key] = lines(v); });
   });
   const probeInputs = new Map();
-  const probes = [["git", "Git"], ["gate_record", "Gate records"], ["code_host", "Code host"]].map(([key, label]) => {
+  const probes = [["git", "Git"], ["gate_record", "Gate records"]].map(([key, label]) => {
     const input = check(saved.probes[key]);
     probeInputs.set(key, input);
     return edit.field(label, input, (v, out) => { out.probes[key] = v; });
@@ -246,14 +223,17 @@ export function preferences(view, agents, { request, run }) {
     for (const [key, input] of targetInputs) fill(input, candidate.targets[key]);
     for (const key of ["t2", "t3"]) fill(surfaceInputs.get(key), candidate.surfaces[key]);
     for (const key of ["git", "gate_record"]) probeInputs.get(key).checked = candidate.probes[key];
+    indicatorSection.parentElement.closest("details").open = true;
     for (const group of [charterSection, indicatorSection, surfaceSection, probeSection]) group.open = true;
   }) : null;
 
-  const node = stack(...(template ? [template] : []), grid(level, engine),
+  const node = stack(level, hint("Auto-Dispatch controls measured repairs. Investigations start on request."),
+    charterSection, ...(template ? [template] : []), detectors(edit, saved, view.detector_defaults),
+    section("Advanced settings", engine,
     section("Tier agents and rounds", hint("With no tier agents selected, the Supervisor runs on code alone. A round starts only when you press Investigate or Talk."),
     grid(...tiers), hint("An Investigate round ends at this limit; Talk has none."), grid(roundMinutes)),
-  charterSection, indicatorSection, surfaceSection, detectors(edit, saved, view.detector_defaults), probeSection,
+  indicatorSection, surfaceSection, probeSection,
   section("Feedback probes", hint("Use an approved custom probe and the HTTPS prefix for its numbered references."),
-    feedbackProbes(edit, saved.probes.feedback ?? {})));
+    feedbackProbes(edit, saved.probes.feedback ?? {}))));
   return { node, read: () => edit.read(structuredClone(saved)) };
 }

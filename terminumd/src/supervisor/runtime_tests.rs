@@ -434,6 +434,10 @@ async fn ac221_integration_switch_rescans_the_attachment_and_a_quiet_beat_keeps_
 async fn ac218_the_collectors_first_overflowing_sweep_preserves_a_previous_signal() {
     let (_, app) = crate::testutil::app_with_tasks("supervisor-overflow-sweep");
     let store = &app.tasks;
+    let preferences = serde_json::from_value(json!({
+        "detectors": { (Rule::Subagents.id()): { "mode": "live" } }
+    })).unwrap();
+    store.with(|tx| settings::write(tx, PROJECT, 0, preferences, false)).unwrap();
     set_enabled(store, PROJECT, true, NOW - 100).unwrap();
     app.supervisor.read_scopes(store, NOW).unwrap();
     write(store, "INSERT INTO project_members VALUES ('default', 'owned', 0)", []);

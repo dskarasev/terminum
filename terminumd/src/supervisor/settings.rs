@@ -199,6 +199,8 @@ pub(super) struct Settings {
 }
 
 impl Settings {
+    pub(super) fn gate_enabled(&self) -> bool { self.probes.gate_record }
+
     pub(super) fn threshold_band(&self) -> f64 {
         self.guardrails.threshold_percent / 100.0
     }
@@ -235,7 +237,12 @@ impl Settings {
     }
 
     pub fn mode(&self, rule: Rule) -> Mode {
-        self.detectors.get(rule.id()).and_then(|change| change.mode).unwrap_or(Mode::Live)
+        let default = match rule {
+            Rule::PriorityChurn | Rule::RubberStamp | Rule::StalePlan | Rule::Subagents
+                if self.never_tied(rule).is_none() => Mode::Off,
+            _ => Mode::Live,
+        };
+        self.detectors.get(rule.id()).and_then(|change| change.mode).unwrap_or(default)
     }
 
     pub fn detector(&self, rule: Rule) -> Detector {

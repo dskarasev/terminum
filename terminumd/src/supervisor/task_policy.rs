@@ -117,7 +117,7 @@ pub(crate) fn check_start(tx: &Transaction, tasks: &[Task], at: i64) -> Result<(
     for task in tasks {
         check(tx, task, at)?;
         if fix_task(tx, &task.key)? { return Err(fix_task_words(&task.id)); }
-        if !check_marked(tx, task, true)? {
+        if super::experiments::measured(tx, &task.key)? || !check_marked(tx, task, true)? {
             return Err(format!("A human must move {} before the Supervisor can start it.", task.id));
         }
         let mut impact = 0;

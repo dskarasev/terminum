@@ -87,6 +87,7 @@ Open questions: none. §9 defines the defaults.
 | AC-262 | [SHOULD / P1] | Outside indicators use probes; outside text passes only closed fields through a tool-free reader, with gated task eligibility. |
 | AC-263 | [SHOULD / P1] | Project-type templates bootstrap projects; one line orders the owner's incidents and only general definitions cross projects. |
 | AC-284 | [MUST / P0] | A project's manager writes its Supervisor's charter only while the Supervisor is off and the charter is empty or the manager's draft the owner has not saved, marked in the tab until the owner's Save; the write keeps the level, tiers, round time limit, detectors, mutes, probes and engine board, and gives no command authority. |
+| AC-298 | [MUST / P0] | Measured improvements use the existing Dispatcher, one attempt per episode and verified outcomes. |
 
 ## 5. BDD scenarios
 
@@ -1597,6 +1598,30 @@ Scenario: AC-284 edge — the owner's Enable
   And get_project_setup's gaps name the draft for the owner's review, and the manager may write its draft again until the owner's Save, which clears the mark; only the owner's Enable starts the collector (AC-216)
 ```
 
+### AC-298 — Measured improvements [MUST / P0]
+
+```gherkin
+Scenario: AC-298 happy path — a measurable repair
+  Given an Operator project with integration, Auto-Dispatcher and measured improvements explicitly enabled
+  When independent gate runs confirm a failure or a sustained slowdown on comparable work
+  Then one bounded task states the baseline, goal and protected checks
+  And ordinary Dispatcher admission checks consent again when taking its slot
+  And the screen links the task, published candidate and fresh observations of that candidate or its descendants
+  And two passing observations meeting the goal confirm the improvement
+
+Scenario: AC-298 edge — repeated evidence
+  Given an active repair, a completed experiment or an archived task
+  When a probe repeats a sample or another detector names the same task
+  Then the same episode starts no extra agent and missing evidence earns no success
+  And the action list groups task symptoms and keeps history and diagnostics separate
+
+Scenario: AC-298 failure — change of authority or evidence
+  Given a queued experiment
+  When the owner disables consent, the task changes scope or the evidence expires
+  Then no automatic run starts
+  And a failed experiment cannot retrigger itself
+```
+
 ## 6. Flow and sequence diagrams
 
 ### Collection, triage and the owner's line (AC-211, AC-217, AC-224, AC-227, AC-233)
@@ -1924,6 +1949,25 @@ process running as the same user.
 
 The ledger is the audit record. Log stable event names with project and record IDs, decision, counts and reason codes; omit task bodies, command input, credentials and transcripts. For example, `level=warn event=supervisor.channel_failed project=API incident=27 channel=2 reason=timeout`. Operator-visible health is the last successful beat, skipped sources, refused findings, active incidents and holds, and both budgets. Bound collection batches and probe output, keep detector work off the async workers, enforce the minute incident target with an independent clock and use private seeded stores, tmux and command stand-ins for tests.
 
+### Measured improvements (AC-298)
+
+The daily gate probe accepts fixed step IDs, numeric observations and commits on the local
+first-parent line. Rehearsal failures include retries. The last two failures or two slow
+runs qualify if both are within seven days and the latest within two. Compare speed with
+the preceding three samples within 21 days. Require a 30% increase and a floor of 5 ms
+for echo or cached pages, 25 ms for cold listings, 10 MB for RSS or 30 seconds for timed work.
+The goal is two clean runs within 110% of the reference or two passes for a failed step.
+Single-task first-round integration time includes the batch's final processing.
+
+An explicit Auto-Dispatch permission allows only these scoped P1 tasks and a confirmed
+target Bug with a single tracked failing step. AC-238 register tasks stay manual.
+The owner switch, Operator, an enabled gate probe, a default worker, active integration
+with Check, task integrity, evidence freshness and quota hold at selection and slot acquisition.
+A task has a 30-minute budget. Allow one concurrent repair and two automatic starts per rolling day.
+A failed attempt stays stopped. After a confirmed improvement, two new misses may open a fresh episode.
+Measured work integrates separately. Protected paths and T2/T3 changes require separate review.
+Results follow the published candidate and its descendants. Missing data stays inconclusive.
+
 ## 10. Delivery stages
 
 Enable none of the runtime cases by default. The stages below list the cases in dependency order. Keep dependent implementation tasks separately runnable (terminum-dispatcher.md AC-185, AC-210).
@@ -1995,3 +2039,5 @@ Enable none of the runtime cases by default. The stages below list the cases in 
 - [x] AC-262 — `ac262_outside_fields_and_deduplication` checks the closed reader projection, reference validation and duplicate suppression. `ac262_outside_indicator_uses_its_probe_and_guard` checks guard verdicts and probe replacement. `ac262_outside_task_needs_a_human_move_before_a_round` checks Auto-Dispatcher's round. `e2e_supervisor_probes.py` checks live collection and `webSupervisor` checks the settings and scoreboard in the browser.
 - [x] AC-263 — `e2e_supervisor_projects.py` checks all templates, two private attachments, different baselines, owner edits, shared quiet hours and notices ordered by level, after the collector's rescan of the incidents' threads has left their signals raised. `webSupervisor` and `liveSupervisor` cover the editable draft and saved targets. `ac247_ac263_alert_verdict_scopes_a_grouped_notice_and_orders_the_shared_line` covers a downgraded notice. `ac253_ac263_enable_runs_in_shadow_and_engine_requests_keep_their_class` checks the exact engine task and refuses project samples. `e2e_supervisor_rounds.py` and `e2e_supervisor_projects.py` refuse a cross-project case read and a state import.
 - [x] AC-284 — `cargo test supervisor::charter`, `cargo test roles::setup`; `webSupervisor` in `web/test/e2e_supervisor.mjs` covers the draft's mark
+
+- [x] AC-298 — `experiments::tests` covers admission, deduplication, the target Bug, scope, slowdown floors, recovery, post-publication proof and recurrence. `test_measure_product.py` checks benchmark parsing. `webSupervisor` covers the operational queue and `liveAuto` the project permission.

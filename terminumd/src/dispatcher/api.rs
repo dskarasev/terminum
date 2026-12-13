@@ -17,6 +17,7 @@ use super::goes_on::{from_shell, resume, went_on};
 use super::places::{ad_hoc, launch, linked_panes, local, pane_of, place};
 use super::{start, store};
 use crate::app::Shared;
+use crate::supervisor::experiments;
 use crate::tasks::api::{answer, told};
 use crate::tasks::ops::{self, Task};
 use crate::tasks::store::HUMAN;
@@ -420,6 +421,10 @@ async fn first_run(app: &Shared, tasks: &[Task], kept: Press, comment: Option<St
         if kept.auto && kept.supervisor.is_none() && kept.how == How::Auto {
             let setting = crate::tasks::auto::setting(tx, &now[0].project)?;
             for task in &now {
+                if experiments::measured(tx, &task.key)? &&
+                    (now.len() != 1 || !experiments::allowed(tx, &task.project, &task.key, ops::now())?) {
+                    return Ok(None);
+                }
                 if crate::supervisor::task_policy::fix_task(tx, &task.key)? {
                     return Err(crate::supervisor::task_policy::fix_task_words(&task.id));
                 }
@@ -454,6 +459,7 @@ async fn first_run(app: &Shared, tasks: &[Task], kept: Press, comment: Option<St
         super::waits::remove(tx, &keys[0])?;
         let at = ops::now();
         let run = runs::add(tx, &Run::of(&ag, host, f, project, Some(prompt)), &keys, kept.started_as(release_actor.as_deref()), at)?;
+        if kept.auto && kept.how == How::Auto { experiments::started(tx, &keys[0], at)?; }
         recent::stage(tx, &run, &recent::through(tx, &now)?)?;
         if let Some(pick) = &kept.prerequisite { pick.record(tx, at)?; }
         supervisor::record(tx, &kept, &now, &run)?;

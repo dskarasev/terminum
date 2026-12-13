@@ -19,6 +19,12 @@ pub(super) struct Entry {
 /// Subjects a digest names, each one line with all its signals (AC-243).
 const SUBJECTS_MOST: usize = 5;
 
+/// AC-298. The operational queue and exception digest share one signal policy.
+pub(super) const OPERATIONAL: &str = "(s.state!='new' OR coalesce(json_extract(s.scores,'$.charter_breach'),0)
+          OR (s.detector NOT LIKE 'self.%' AND s.detector NOT LIKE 'owner.%'
+          AND s.detector NOT IN ('arch.hotspot','drift.subagents','drift.stale_plan','flow.cost_outlier')))
+        AND s.detector NOT IN ('self.unjudged','self.fights','self.round_failed','self.budget')";
+
 #[derive(Serialize)]
 pub(super) struct Digest {
     at: i64,
@@ -43,8 +49,10 @@ pub(super) fn publish(tx: &Transaction, project: &str, at: i64) -> Result<bool, 
     let found = rows(tx, &format!("SELECT fingerprint, detector, metric, measure, state, subject_kind, subject_id FROM (
         SELECT *, max(json_extract(scores, '$.impact'), json_extract(scores, '$.blast'),
           json_extract(scores, '$.reversibility')) AS level FROM supervisor_signals WHERE project = ?1 AND first_seen >= ?2 AND first_seen < ?3
-        ) s WHERE level >= 1 AND state NOT IN ('shadow', 'muted', 'rejected', 'resolved') AND {}
-        ORDER BY level DESC, first_seen DESC, fingerprint", super::config_lifecycle::delivering_sql("s", "?3")), (project, after, at), |r| {
+        ) s WHERE level >= 1 AND state NOT IN ('shadow', 'muted', 'rejected', 'resolved') AND {} AND {}
+          AND NOT EXISTS (SELECT 1 FROM tasks t WHERE s.subject_kind='task' AND t.project=s.project
+            AND (t.id=s.subject_id OR t.slug=s.subject_id) AND (t.archived_at IS NOT NULL OR t.status='DONE'))
+        ORDER BY level DESC, first_seen DESC, fingerprint", super::config_lifecycle::delivering_sql("s", "?3"), OPERATIONAL), (project, after, at), |r| {
             let action = match r.get::<_, String>(4)?.as_str() {
                 "held" => "Held",
                 "raised" | "recurred" => "Raised for review",

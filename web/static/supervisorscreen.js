@@ -215,6 +215,33 @@ function readHolds() {
   return holdsRead;
 }
 
+function drawWork(data) {
+  const experiments = data.experiments ?? [];
+  const cards = experiments.map((entry) => {
+    const { task, status, metric, verdict, baseline, goal, observed, samples, commit } = entry;
+    const state = status === "FAILED" ? "failed" : entry.archived && status !== "DONE" ? "archived"
+      : verdict === "queued" && entry.evidence_at === 0 ? "waiting for fresh evidence"
+      : status === "DONE" && !commit ? "awaiting evidence" : verdict.replaceAll("_", " ");
+    const latest = observed == null ? "awaiting measurement" : numbers.format(observed);
+    return part("article", "sv-panel sv-stack",
+      actions(reference(task), el("strong", null, metric), note(state)),
+      note(`Baseline ${numbers.format(baseline)} · Target ≤ ${numbers.format(goal)} · Latest ${latest}`),
+      note(commit ? `Integrated ${commit.slice(0, 10)} · ${plural(samples, "sample")}` : status));
+  });
+  $("sv-experiments").replaceChildren(...(cards.length ? cards : [note("No measured repairs yet. Auto-Dispatch controls automatic starts.")]));
+  const issues = data.attention ?? [];
+  const rows = issues.map(({ kind, subject, evidence }) => {
+    const links = evidence.map(({ rule, signal }) => {
+      const link = el("a", "textkey", rule);
+      link.href = signalHref(signal);
+      return link;
+    });
+    return actions(kind === "task" ? reference(subject) : el("strong", null, kind === "project" ? "Project" : subject), ...links);
+  });
+  if (issues.length && issues[0].total > issues.length) rows.push(note(`Showing ${issues.length} of ${issues[0].total} subjects. See history for all signals.`));
+  $("sv-attention").replaceChildren(...(rows.length ? rows : [note("No open issues.")]));
+}
+
 function addSignals(data) {
   $("sv-signals").append(...data.signals.map((record) => signal(record, data.investigations_enabled)));
   next = data.next;
@@ -229,6 +256,8 @@ async function readScreen() {
     const target = new URLSearchParams(location.search).get("signal");
     const data = await api(`${path}/screen${target ? `?${new URLSearchParams({ signal: target })}` : ""}`);
     $("sv-title").textContent = `${data.project_name} · Supervisor`;
+    if (target || data.breakers?.length) $("sv-history").open = true;
+    drawWork(data);
     drawHolds(data.holds ?? []);
     drawScorecard(data.scorecard);
     drawRuleOutcomes(data, path, readScreen);
