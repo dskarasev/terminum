@@ -127,7 +127,7 @@ mod tests {
             assert_eq!(read(tx, &|key| key == PANE)?[PANE].at, None, "someone reads it: the wait has not begun");
             // FAILED closes as DONE does
             ops::move_to(tx, HUMAN, &t.id, "FAILED", 4)?;
-            assert_eq!(read(tx, &nobody)?[PANE].tasks, [t.id.clone()]);
+            assert_eq!(read(tx, &nobody)?[PANE].tasks, std::slice::from_ref(&t.id));
             // another open task taken in the session keeps it
             let other = ops::create(tx, HUMAN, NewTask { title: "two".into(), session: Some(PANE.into()), ..Default::default() }, 5)?;
             assert!(read(tx, &nobody)?.is_empty());
