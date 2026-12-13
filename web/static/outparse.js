@@ -75,7 +75,7 @@ function merged(lines, i, j, by = " ") {
   const part = lines.slice(i, j + 1);
   const join = texts => texts.map((t, k) => k ? t.trim() : t.trimEnd()).filter(Boolean).join(by);
   const display = part.some(l => l.display != null) ? join(part.map(l => l.display ?? l.text)) : undefined;
-  return { ...lines[i], to: lines[j].to, styled: part.some(l => l.styled), text: join(part.map(l => l.text)), display };
+  return { ...lines[i], to: lines[j].to, styled: part.some(l => l.styled), ink: part.map(l => l.ink).reduce(joinInk), text: join(part.map(l => l.text)), display };
 }
 // `at`: the lines read once by joinTableRows: {lines, trim (their texts trimmed), bars (their bars),
 // next (the first separator line from each)}
