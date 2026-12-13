@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Commercial
 """AC-298. An incomplete workload cannot prove a speedup."""
+from pathlib import Path
+import sys
 import unittest
 
-from measure_product import readings
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from measure_product import readings  # noqa: E402
 
 
 class ProductSamples(unittest.TestCase):
