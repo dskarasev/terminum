@@ -6,7 +6,7 @@
 import { drawnTable, insideBox, tableMarkdown, tableTop } from "./drawntable.js";
 import { markRow, restoreLabels, widgetSource } from "./widgetlinks.js";
 import { diffTable } from "./difftable.js";
-import { agentBlock } from "./agentblocks.js";
+import { agentBlock, joinInk } from "./agentblocks.js";
 
 export const MAX_LINES = 2000;      // a longer region stays plain text (rendering it would cost more than it gives)
 const GAP = 6;               // the most lines of plain prose between two Markdown signs of one document
@@ -45,13 +45,14 @@ const MARKDOWN_EXT = /^(md|markdown|mdown|mkd)$/i, MERMAID_EXT = /^(mmd|mermaid)
 /** A fence's word for a Mermaid diagram. */
 export const MERMAID_LANG = /^(mermaid|mermaidjs|mmd)$/i;
 
-/** Rows joined where iTerm wrapped them (no hard end): {text, from, to, styled} with row
- *  indexes; styled: a row of it has colors of its own. */
+/** Rows joined where iTerm wrapped them (no hard end): {text, from, to, styled, ink} with row
+ *  indexes; styled: a row of it has colors of its own; ink: agentblocks.js's inkOf, joined. */
 export function logicalLines(rows, links) {
   const out = [];
   let cur = null;
   rows.forEach((r, i) => {
-    if (!cur) cur = { text: "", from: i, to: i, styled: false };
+    if (!cur) cur = { text: "", from: i, to: i, styled: false, ink: r.ink };
+    else cur.ink = joinInk(cur.ink, r.ink);
     if (links && r.runs) cur.display = (cur.display ?? cur.text) + markRow(r, links);
     else if (cur.display != null) cur.display += r.text;
     cur.text += r.text;
@@ -74,7 +75,7 @@ function merged(lines, i, j, by = " ") {
   const part = lines.slice(i, j + 1);
   const join = texts => texts.map((t, k) => k ? t.trim() : t.trimEnd()).filter(Boolean).join(by);
   const display = part.some(l => l.display != null) ? join(part.map(l => l.display ?? l.text)) : undefined;
-  return { ...lines[i], to: lines[j].to, styled: part.some(l => l.styled), text: join(part.map(l => l.text)), display };
+  return { ...lines[i], to: lines[j].to, styled: part.some(l => l.styled), ink: part.map(l => l.ink).reduce(joinInk), text: join(part.map(l => l.text)), display };
 }
 // `at`: the lines read once by joinTableRows: {lines, trim (their texts trimmed), bars (their bars),
 // next (the first separator line from each)}

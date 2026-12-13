@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Commercial
 // Blocks a coding agent rendered itself inside its reply, given back as Markdown fences (AC-31):
-// Codex prints a Mermaid fence it could not draw as a dim notice and the fence's source, and a
-// diagram it drew, a file tree or any other drawing, as rows of box characters. Pure: lines are
-// texts without the agent's gutter; outparse.js's agentReply puts the result in its document.
+// Codex prints a Mermaid fence it could not draw as a dim notice and the fence's source, a
+// diagram it drew, a file tree or any other drawing as rows of box characters, and a fence of a
+// language it knows as rows colored token by token. Pure: lines are {text, ink} without the
+// agent's gutter; outparse.js's agentReply puts the result in its document.
 
 // Codex's notices (codex-rs/tui/src/markdown_render/mermaid.rs), wrapped at word ends to the width
 const NOTICES = [
@@ -16,6 +17,9 @@ const NOTICE_LINES = 20;                         // the most rows one notice tak
 // boxLine: a tree's "└──", a diagram's arrow rows), never one in the middle of a sentence
 const DRAWN = /^\s*[─-╿▲▼◀▶◄►]/;
 const MIN_DRAWN = 3;                             // the fewest drawn rows in a row that are a drawing
+const BOLD = 1, ITALIC = 4;                      // run flags (render.js)
+const LIST_MARK = /^\s*(?:[•◦▪‣]|\d{1,3}[.)])\s/;   // Codex's list items: their marks colored, inline code after them
+const MIN_INKS = 2;                              // the fewest colors of highlighted code (inline code, a link, a heading: one)
 
 const indent = (t) => t.length - t.trimStart().length;
 
@@ -68,11 +72,45 @@ function drawing(texts, i) {
   return { to: to - 1, text: fence(" ".repeat(cut), "text", part.map((t) => t.slice(cut))), diagram: false };
 }
 
-/** What the agent rendered itself at line i of `lines` ({text}), its fence gone: {to, text (a
+/** A row's ink, from its runs ([text, fg, bg, flags], as terminumd sends them): the distinct
+ *  colors of its text when a 24-bit color ("#rrggbb", as Codex highlights code) is on every
+ *  character but spaces, [] for a blank row, else null: text in the terminal's own color or a
+ *  palette's (prose, an agent's own lines), all bold or any italic (Codex's headings and strong
+ *  text; it draws code in neither). */
+export function inkOf(runs) {
+  const inks = new Set();
+  let bold = true;
+  for (const [text, fg, , flags = 0] of runs) {
+    if (!(Array.isArray(text) ? text.join("") : text).trim()) continue;
+    if (typeof fg !== "string" || fg[0] !== "#" || flags & ITALIC) return null;
+    bold &&= !!(flags & BOLD);
+    inks.add(String(fg));
+  }
+  return inks.size && bold ? null : [...inks];
+}
+
+/** The ink of two rows of one line (a row wrapped): null when either has none. */
+export const joinInk = (a, b) => (a && b ? [...new Set([...a, ...b])] : null);
+
+// Highlighted code at line i: after a blank line or at the start, inked lines up to a blank line
+// or the end (blank lines between inked ones are its own), of MIN_INKS colors or more, no list item.
+function code(lines, i) {
+  const inked = (k) => !!lines[k]?.ink && !!lines[k].text.trim();
+  if (!inked(i) || lines[i - 1]?.text.trim()) return null;
+  let to = i;
+  for (let k = i + 1; k < lines.length && lines[k].ink; k++) if (inked(k)) to = k;
+  if (lines[to + 1]?.text.trim()) return null;
+  const part = lines.slice(i, to + 1);
+  if (new Set(part.flatMap((l) => l.ink)).size < MIN_INKS || part.some((l) => LIST_MARK.test(l.text))) return null;
+  const texts = part.map((l) => l.text), cut = Math.min(...texts.filter((t) => t.trim()).map(indent));
+  return { to, text: fence(" ".repeat(cut), "", texts.map((t) => t.slice(cut))), diagram: false };
+}
+
+/** What the agent rendered itself at line i of `lines` ({text, ink}), its fence gone: {to, text (a
  *  Markdown fence), diagram (a Mermaid one)}, or null. A table there is the caller's, looked at first. */
 export function agentBlock(lines, i) {
   const t = lines[i].text;
-  if (!NOTICE_START.test(t) && !DRAWN.test(t)) return null;
+  if (!NOTICE_START.test(t) && !DRAWN.test(t)) return code(lines, i);
   const texts = lines.map((l) => l.text);
-  return codexMermaid(texts, i) ?? drawing(texts, i);
+  return codexMermaid(texts, i) ?? drawing(texts, i) ?? code(lines, i);
 }

@@ -4,6 +4,7 @@
 // (widgetui.js); in its rendered form the region's other rows are hidden (wg-hid), in Raw they
 // show as before. Nothing is added to the
 // history's or the screen's children: term.js counts them as rows and blocks.
+import { inkOf } from "./agentblocks.js";
 import { linkRuns } from "./widgetlinks.js";
 import { refreshPaths } from "./widgetpaths.js";
 import { Folds } from "./folds.js";
@@ -27,8 +28,8 @@ function hash(s) {
   return (h >>> 0).toString(36) + s.length.toString(36);
 }
 
-// A row as outparse.js reads it: its text (a wrapped row keeps its spaces) and whether the
-// program colored it.
+// A row as outparse.js reads it: its text (a wrapped row keeps its spaces), whether the
+// program colored it, and its colors when it colored all its text (inkOf).
 function info(r) {
   if (!r) return { text: "", eol: true, styled: false };
   if (r.wgInfo) return r.wgInfo;
@@ -37,6 +38,7 @@ function info(r) {
     text, runs: linkRuns(r, text),
     eol: !!r.data.e,
     styled: r.data.r.some(([, fg, bg]) => (fg != null && fg !== "R") || (bg != null && bg !== "R")),
+    ink: inkOf(r.data.r),
   });
 }
 
