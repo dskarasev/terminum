@@ -123,6 +123,9 @@ export async function agentPool(page, opts, pressAt) {
   const offered = async () => (await j(`/api/tasks/${c}/run`)).agents?.find((x) => x.id === fixer)?.full?.close;
   check("AC-141 once two walks are quiet the idle holder can be closed", await until(offered, 15000), JSON.stringify(await offered()));
   const idlePane = await paneOf(a);
+  // its row says it closes soon: its done task's mark and a clock with the time left (AC-299)
+  const closing = () => page.evaluate((p) => { const r = document.querySelector(`.item[data-id$=":${p}"]`); return r && { time: r.querySelector(".closing")?.textContent, done: r.querySelector(".taskmark.over")?.textContent }; }, idlePane);
+  check("AC-299 a finished session's row keeps its done task's mark and counts the time to its close", await until(async () => { const c = await closing(); return /^\d+:\d\d$/.test(c?.time ?? "") && c.done === a; }, 15000), JSON.stringify(await closing()));
   // Read the eligible offer while its box is empty. The preview uses the quiet clock; a walk
   // after typing can reset it and legitimately offer only the queue. The press re-reads the screen.
   const screen = () => tmux("capture-pane", "-p", "-t", idlePane);

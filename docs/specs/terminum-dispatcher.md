@@ -70,6 +70,7 @@ Open questions:
 | AC-123 | [MUST / P0] | Dispatcher finds the end: `finish_task` with a result in its sections is DONE, one without them, or whose Outcome says partly done or not done, stays a comment; a turn with no result gets a request at each quiet stop, 3 a run at most, to finish it, ask a human or say what still runs, then an hour with no result is FAILED; an hour with no activity while IN PROGRESS is FAILED; a session that ends with no result, a dead agent or a turn's failure is FAILED; no clock makes a task DONE. |
 | AC-124 | [MUST / P0] | An agent that waits for a human for 2 minutes puts its task in WAIT FOR HUMAN, and it returns once the agent goes on. |
 | AC-125 | [MUST / P0] | Dispatcher closes a session it started 5 minutes after DONE or FAILED, only with the agent idle, keeps the screen's last rows when there is no result, writes each session's start and end on the task, and acts only on sessions it started and marked. |
+| AC-299 | [SHOULD / P1] | The row of a session Dispatcher will close (AC-125) keeps its done tasks' marks and shows a clock with the time left; a wait held or past its end shows the clock alone and says why. |
 | AC-126 | [MUST / P0] | A task's optional time budget counts only IN PROGRESS; the agent hears it at the start and 3% before its end, at least 2 minutes; at the limit Dispatcher ends the agent and what it can reach of its subagents and the task is FAILED. |
 | AC-127 | [SHOULD / P1] | A subagent silent and idle for 10 minutes gets the main agent one request to deal with it; at 20 minutes Dispatcher ends it where it can; where it cannot, the task is FAILED and RUN goes on in its session. Both clocks pause while the run waits for a human or a prerequisite task. |
 | AC-128 | [SHOULD / P1] | A card shows the session's CPU, memory and running time; memory over 4 GiB warns the agent, over 8 GiB ends the session as FAILED, set globally and per project, and the window that sets them says what is measured and that nothing stops a process between two readings. |
@@ -730,6 +731,49 @@ Scenario: AC-125 failure — not its pane
 Scenario: AC-125 failure — not closed
   When tmux refuses
   Then the comment says why, the walk tries once more on the next beat, then stops and says so
+```
+
+### AC-299 — A closing session says so on its row [SHOULD / P1]
+
+```gherkin
+Scenario: AC-299 happy path — the time left
+  Given a session Dispatcher started, API-12, its run's only task, DONE one minute ago, its session holding no other open task
+  Then its row in the session list, and on the board, keeps API-12's mark, with a check, which opens API-12 as any task's mark (terminum-kanban.md AC-113 takes a DONE task's mark off a row)
+  And after the marks a clock stands with the time left of AC-125's wait, "4:00", going down each second in the page, the list not drawn again for it
+  And the clock's words, for a screen reader too, say "Finished: API-12. Dispatcher closes this session when the time runs out; activity in it starts the 5 minutes again."
+  And this shows at once when API-12 becomes DONE, not at the next walk
+
+Scenario: AC-299 happy path — FAILED
+  Given API-12 is FAILED instead
+  Then its mark stands once, as any open task's, and the clock beside it
+
+Scenario: AC-299 edge — the wait starts again
+  When there is activity in the session (AC-125)
+  Then within a walk the clock shows the whole wait again
+
+Scenario: AC-299 edge — someone reads it
+  When a page in sight and in front shows the session's pane
+  Then within a walk every page's row shows the clock alone, no time: "Finished: API-12. Dispatcher closes this session 5 minutes after no page shows it."
+
+Scenario: AC-299 edge — past its end
+  When the wait is over and the session is still open: its agent not idle, a draft in its box, tmux refusing, no walk since
+  Then the row shows the clock alone: "Finished: API-12. Dispatcher closes this session once its agent is idle and its input box is empty."
+
+Scenario Outline: AC-299 edge — nothing closes
+  Given <what>
+  Then the row has no clock and keeps no done task's mark
+
+  Examples:
+    | what |
+    | another open task is linked to the session (AC-125) |
+    | API-12 runs again, or a human's prompt came (AC-122) |
+    | a human's program runs in the pane and Dispatcher left it open (AC-125) |
+    | a + Session's session, which has no task (AC-142) |
+    | a session Dispatcher did not start |
+
+Scenario: AC-299 edge — out of reach
+  Given the session's server is out of reach
+  Then its row has no clock: nothing is known of its close
 ```
 
 ### AC-126 — The time budget [MUST / P0]
@@ -2695,6 +2739,8 @@ Only the following pass: a task's ID with fixed words, never a title or a commen
 
 **What a card shows.** Every walk's `taskusage {items: {"API-12": {"cpu": 12, "gib": 1.2, "minutes": 14, "tokens": {"input": 1200, "output": 34, "cache_write": 0, "cache_read": 5, "counted": 1234}, "idle_subs": [{"id": "sub-1", "kind": "reviewer"}]}}}` to every page, when it changed; `"tokens": null`: not known; `"not_measured": "Host out of reach"`. `budget_used` goes with it. A host's `ps` and `kill` go over one ssh command each with its recipe, 12 s at most, and only where a wanted pane stands: a host with no run is read one beat in four with a page open. tmux's control link was tried for them: `run-shell`'s output comes outside its command's block.
 
+**What a closing row shows** (AC-299, `terminumd/src/dispatcher/closing.rs`, `web/static/closing.js`). Read from the runs after each walk and at each task's change, kept in memory, put on the session list's items; the list is told again only when it changed: `"closing": {"tasks": ["API-12"], "at": 1794350300, "wait": 300}`. `at`: the wait's end in seconds since the epoch, the run's `last_walk` plus what `closing_for` leaves of the wait, so it stands still between walks while the wait runs; null while a page in sight and in front shows the pane. `wait`: the whole wait in seconds. The page counts by its own clock.
+
 **Logging.** `dispatcher: API-12 run 3 FAILED: budget 3600 s used, SIGTERM pid 48213, SIGKILL none`; `dispatcher: API-12 run 3 not delivered: screen not known (claude 2.3)`.
 
 **Performance.** A walk over 50 running tasks, p95 < 200 ms locally and < 2 s per host; measured by `scripts/bench_board.py`. No frame budget of `terminum.md` slips.
@@ -2725,6 +2771,7 @@ Depends on `terminum-kanban.md`'s Stage 1. All three stages belong to terminum's
 - [x] AC-123 — `cargo test dispatcher::plan` (idle time stopped in INTEGRATION), `cargo test dispatcher::hooks` (a request's turn and its Stop), `cargo test dispatcher::walk` (every footer kind; a red Verify after two hours, its return and fresh request and hour after a store reload), `cargo test dispatcher::start`, `cargo test tasks::tools`, `web/test/e2e_livedispatcher.mjs` with the test clock (receipt after Enter, checked in landing smoke too, then FAILED an hour later), `web/test/e2e_livebackground.mjs` (a monitor-only run past the idle hour; `node web/test/e2e_live.mjs background`), `scripts/e2e_remote_tasks.py`
 - [x] AC-124 — `cargo test dispatcher::plan`, `web/test/e2e_livedispatcher.mjs`
 - [x] AC-125 — `cargo test dispatcher::plan`, `cargo test dispatcher::acts` (a close decided before a human's input; a draft in the box), `web/test/e2e_livedispatcher.mjs` (a draft typed by tmux)
+- [x] AC-299 — `cargo test dispatcher::closing` (which sessions, the wait's end, the rows' word, the list read again), `web/test/e2e_all.mjs webClosing` (the marks, the clock in each state, its count, both browsers and sizes), `web/test/e2e_liveboardpool.mjs` (a finished session's row in a private terminumd)
 - [x] AC-126 — `cargo test dispatcher::plan`, `cargo test tasks::tell` (words not heard go again), `cargo test dispatcher::acts` (an end decided before a human's input), `web/test/e2e_livedispatcher.mjs`, `SECURITY.md` carries Dispatcher's signals
 - [x] AC-127 — `cargo test dispatcher::plan`, `cargo test dispatcher::hooks`, `cargo test tmux::hookstate`, `cargo test ac127` (clock pause and mixed run), `web/test/e2e_livedispatcher.mjs` (active run), `web/test/e2e_livesubagents.mjs` (human and prerequisite waits)
 - [x] AC-128 — `cargo test dispatcher`, `cargo test tasks::agents`, `web/test/e2e_livedispatcher.mjs`, its window's words and global placeholders in `web/test/e2e_liveboardagents.mjs`
