@@ -256,7 +256,7 @@ async function readScreen() {
     const target = new URLSearchParams(location.search).get("signal");
     const data = await api(`${path}/screen${target ? `?${new URLSearchParams({ signal: target })}` : ""}`);
     $("sv-title").textContent = `${data.project_name} · Supervisor`;
-    if (target) $("sv-history").open = true;
+    if (target || data.breakers?.length) $("sv-history").open = true;
     drawWork(data);
     drawHolds(data.holds ?? []);
     drawScorecard(data.scorecard);

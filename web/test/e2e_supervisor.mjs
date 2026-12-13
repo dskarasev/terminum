@@ -332,7 +332,8 @@ async function screen(page, suffix, phone) {
   await wrong.focus();
   await wrong.press("Enter");
   await incidentHold.getByText(/^Marked wrong/).waitFor();
-  await page.locator("#sv-history > summary").click();
+  check("AC-298 an open rule breaker reveals the controls for owner review",
+    await until(() => page.locator("#sv-history[open]").isVisible()));
   const openedBreaker = page.locator("#sv-breakers details");
   await openedBreaker.getByText(/Breaker open/).click();
   check("AC-247 the screen shows open breakers and distinct outcomes by rule",
