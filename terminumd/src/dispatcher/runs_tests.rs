@@ -14,7 +14,7 @@ fn task(tx: &Transaction, title: &str) -> ops::Task {
 }
 
 /// A run of `titles` on agent `a`, its prompt taken: its tasks IN PROGRESS, in pane %7.
-fn working(tx: &Transaction, a: &str, titles: &[&str]) -> (Run, Vec<ops::Task>) {
+pub(crate) fn working(tx: &Transaction, a: &str, titles: &[&str]) -> (Run, Vec<ops::Task>) {
     let tasks: Vec<ops::Task> = titles.iter().map(|t| task(tx, t)).collect();
     let keys: Vec<String> = tasks.iter().map(|t| t.key.clone()).collect();
     let id = add(tx, &Run { agent_id: a.into(), agent_name: a.to_uppercase(), kind: "claude".into(), command: "claude".into(), folder: "/w".into(), ..Default::default() }, &keys, Default::default(), 2).unwrap();

@@ -4,6 +4,8 @@
 
 use std::collections::BTreeMap;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use parking_lot::Mutex;
 use rusqlite::Transaction;
 use serde::Serialize;
@@ -14,15 +16,22 @@ use crate::app::Shared;
 
 /// The closing sessions as last read, by pane key: what the list's rows say.
 #[derive(Default)]
-pub struct Held(Mutex<BTreeMap<String, Closing>>);
+pub struct Held {
+    rows: Mutex<BTreeMap<String, Closing>>,
+    /// a read is asked for and has not begun: a burst of changes costs one
+    asked: AtomicBool,
+    /// one read at a time: an older one never stands over a newer
+    turn: tokio::sync::Mutex<()>,
+}
 
 /// A session whose run's tasks are over, kept until its wait ends.
 #[derive(Serialize, PartialEq, Debug)]
 pub struct Closing {
     /// its run's tasks
     pub tasks: Vec<String>,
-    /// when the wait ends, in seconds since the epoch, by the last walk; none while someone reads the session:
-    /// the wait starts when they leave
+    /// when the wait ends, or ended, in seconds since the epoch, by the last walk: it stands still from walk to
+    /// walk while the wait runs and once it is over; none while someone reads the session: the wait starts when
+    /// they leave
     pub at: Option<i64>,
     /// the whole wait, in seconds
     pub wait: i64,
@@ -31,24 +40,27 @@ pub struct Closing {
 /// The sessions a walk would close once their wait ends, by pane key: a run with tasks, each DONE or FAILED,
 /// its session holding no other open task; `watched` says whether a page in sight and in front shows a pane.
 pub fn read(tx: &Transaction, watched: &dyn Fn(&str) -> bool) -> Result<BTreeMap<String, Closing>, String> {
-    let (wait, mut all) = (super::close_after(), BTreeMap::new());
+    let (wait, scale, mut all) = (super::close_after(), super::scale(), BTreeMap::new());
     for r in runs::live(tx)? {
         let Some(key) = r.pane_key.clone() else { continue };
-        if r.ad_hoc() || r.is_starting() || !plan::finished(&r.status) || runs::others_open(tx, &key, &r.task)? {
+        if r.is_starting() || !plan::finished(&r.status) || runs::others_open(tx, &key, &r.task)? {
             continue;
         }
-        let at = (!watched(&key)).then(|| r.last_walk + (wait - r.closing_for).max(0) / super::scale());
-        all.insert(key, Closing { tasks: r.ids, at, wait: wait / super::scale() });
+        let at = (!watched(&key)).then(|| r.last_walk + plan::close_left(&r) / scale);
+        all.insert(key, Closing { tasks: r.ids, at, wait: wait / scale });
     }
     Ok(all)
 }
 
-/// Reads them again, off the async workers; the list is read again when they changed. A read that fails leaves
-/// the last ones: the next walk reads anew.
+/// Reads them again, off the async workers and with no writer's turn; the list is read again when they changed.
+/// A read that fails leaves the last ones: the next walk reads anew.
 pub async fn refresh(app: &Shared) {
+    let closing = &app.dispatcher.closing;
+    let _turn = closing.turn.lock().await;
+    closing.asked.store(false, Ordering::Release);
     let a = app.clone();
-    let Ok(read) = super::store(app, move |tx| read(tx, &|key| a.pages.watched(key))).await else { return };
-    let mut held = app.dispatcher.closing.0.lock();
+    let Ok(read) = crate::tasks::api::snapshot(app, move |tx| read(tx, &|key| a.pages.watched(key))).await else { return };
+    let mut held = closing.rows.lock();
     if *held != read {
         *held = read;
         app.dirty.notify_one();
@@ -57,19 +69,22 @@ pub async fn refresh(app: &Shared) {
 
 /// A task changed: its session may be closing from now on, or no more (a run again), before the next walk.
 pub fn read_later(app: &Shared) {
+    if app.dispatcher.closing.asked.swap(true, Ordering::AcqRel) {
+        return;                                        // a read yet to begin sees this change too
+    }
     let a = app.clone();
     tokio::spawn(async move { refresh(&a).await });
 }
 
 /// The list's rows of closing sessions say so (AC-299): `closing`, its tasks and its wait's end.
 pub fn mark(app: &Shared, groups: &mut [Value]) {
-    let held = app.dispatcher.closing.0.lock();
+    let held = app.dispatcher.closing.rows.lock();
     for it in groups.iter_mut().flat_map(|g| g["items"].as_array_mut().into_iter().flatten()) {
         let closing = it["id"].as_str().and_then(|key| held.get(key)).map(|c| serde_json::json!(c));
-        match (it.as_object_mut(), closing) {
-            (Some(o), Some(c)) => { o.insert("closing".into(), c); }
-            (Some(o), None) => { o.remove("closing"); }
-            (None, _) => {}
+        let Some(o) = it.as_object_mut() else { continue };
+        match closing {
+            Some(c) => { o.insert("closing".into(), c); }
+            None => { o.remove("closing"); }
         }
     }
 }
@@ -84,13 +99,8 @@ mod tests {
 
     /// A run of a task in `PANE`, working; its task and its run's ID.
     fn working(tx: &Transaction) -> (ops::Task, String) {
-        let t = ops::create(tx, HUMAN, NewTask { title: "one".into(), ..Default::default() }, 1).unwrap();
-        let like = runs::Run { agent_id: "a".into(), kind: "claude".into(), command: "claude".into(), folder: "/w".into(), ..Default::default() };
-        let id = runs::add(tx, &like, std::slice::from_ref(&t.key), Default::default(), 2).unwrap();
-        ops::link(tx, HUMAN, &t.id, Some(PANE), 2).unwrap();
-        let r = runs::change(tx, &id, |r| { r.state = runs::Phase::Working; r.pane_key = Some(PANE.into()); }).unwrap();
-        crate::dispatcher::move_all(tx, &r, "IN PROGRESS", "The agent took it.").unwrap();
-        (t, id)
+        let (r, mut tasks) = runs::tests::working(tx, "7", &["one"]);
+        (tasks.remove(0), r.id)
     }
 
     #[test]
@@ -109,9 +119,11 @@ mod tests {
             // activity starts the wait again
             runs::change(tx, &id, |r| { r.last_walk = 1060; r.closing_for = 0; })?;
             assert_eq!(read(tx, &nobody)?[PANE].at, Some(1060 + wait));
-            // past its end and still open (its agent not idle, a draft in its box): the end is behind
+            // past its end and still open (its agent not idle, a draft in its box): the end is behind, and stands
             runs::change(tx, &id, |r| { r.last_walk = 2000; r.closing_for = wait + 45; })?;
-            assert_eq!(read(tx, &nobody)?[PANE].at, Some(2000));
+            assert_eq!(read(tx, &nobody)?[PANE].at, Some(1955));
+            runs::change(tx, &id, |r| { r.last_walk = 2030; r.closing_for = wait + 75; })?;
+            assert_eq!(read(tx, &nobody)?[PANE].at, Some(1955), "no walk moves it: the list is not told again");
             assert_eq!(read(tx, &|key| key == PANE)?[PANE].at, None, "someone reads it: the wait has not begun");
             // FAILED closes as DONE does
             ops::move_to(tx, HUMAN, &t.id, "FAILED", 4)?;

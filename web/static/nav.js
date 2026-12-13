@@ -184,9 +184,9 @@ export function row(item, current, onPick, movable, child = false, marked = new 
   }
   const open = taskMarksOf(item.id), over = overTasks(item, open);   // its done tasks stay while it closes (terminum-dispatcher.md AC-299)
   for (const task of [...over, ...open]) {
-    const t = el("span", "taskmark", task);
-    if (over.includes(task)) { t.classList.add("over"); t.prepend(icon("check", 11)); }
-    t.title = over.includes(task) ? `${task} is done: open it on the board` : `Open ${task} on the board`;
+    const done = over.includes(task), t = el("span", done ? "taskmark over" : "taskmark", task);
+    if (done) t.prepend(icon("check", 11));
+    t.title = done ? `${task} is done: open it on the board` : `Open ${task} on the board`;
     t.addEventListener("click", (e) => { e.stopPropagation(); if (opts.onTask) opts.onTask(task); else location.href = taskUrl(task); });
     head.append(t);
   }

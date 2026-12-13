@@ -309,6 +309,11 @@ fn closed_words(run: &Run) -> &'static str {
     if run.status == "TODO" { super::after::CLOSED } else { "Session closed: it waits for the human. RUN resumes this conversation." }
 }
 
+/// What is left of the wait after DONE or FAILED (AC-125), in the walk's seconds; below zero once it is over.
+pub fn close_left(run: &Run) -> i64 {
+    super::close_after() - run.closing_for
+}
+
 /// Whether a close of either kind may come once `dt` more passes: then the walk reads whether another task of
 /// its session is open (AC-125, AC-157).
 pub fn close_near(run: &Run, dt: i64) -> bool {

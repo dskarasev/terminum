@@ -497,4 +497,4 @@ pub fn holding(tx: &Transaction, task: &str) -> Result<Option<Run>, String> {
 
 #[cfg(test)]
 #[path = "runs_tests.rs"]
-mod tests;
+pub(super) mod tests;
