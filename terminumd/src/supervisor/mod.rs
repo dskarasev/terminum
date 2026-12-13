@@ -71,6 +71,7 @@ mod scoreboard;
 mod screen;
 mod flow;
 mod people;
+pub(crate) mod experiments;
 mod signals;
 pub(crate) mod rounds;
 pub(crate) mod case_memory;

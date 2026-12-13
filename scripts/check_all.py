@@ -254,6 +254,11 @@ def timing(root):
             failed.append(name)
             if name == "build":
                 break
+    if "build" not in failed:
+        log = root / ".checks" / "timing.product.log"
+        code, seconds = attempt(root, log, "python3 scripts/measure_product.py", env)
+        if code:
+            print(f"Product measurements unavailable. See {log}")
     print(red(f"timing: FAIL {' '.join(failed)}") if failed else "timing: PASS")
     return 1 if failed else 0
 

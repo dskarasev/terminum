@@ -47,7 +47,9 @@ function thresholdText(threshold) {
 }
 
 export function detectors(edit, draft, defaults) {
-  const rows = Object.entries(defaults).map(([name, d]) => {
+  const rows = Object.entries(defaults).filter(([name, rule]) =>
+    draft.detectors[name] || (rule.mode !== "off" && !["owner.priority_churn", "owner.rubber_stamp", "drift.subagents",
+      "drift.stale_plan", "self.fights", "self.unjudged"].includes(name))).map(([name, d]) => {
     const saved = draft.detectors[name] ?? {};
     const set = (out, key, value) => { (out.detectors[name] ??= {})[key] = value; };
     const mode = select(MODES, saved.mode ?? "");
@@ -100,6 +102,6 @@ export function detectorStatus(root, scan) {
   }
   const additional = root.querySelector("#supervisorunavailable");
   const configured = new Set([...root.querySelectorAll("[data-detector-status]")].map((n) => n.dataset.detectorStatus));
-  additional?.replaceChildren(...Object.entries(rules).filter(([name]) => !configured.has(name)).map(([name, rule]) =>
+  additional?.replaceChildren(...Object.entries(rules).filter(([name]) => !configured.has(name) && name.startsWith("self.") && rule.can_run).map(([name, rule]) =>
     hint(`${name} — ${rule.can_run ? "Built-in watchdog." : rule.unavailable.join(" ")}`)));
 }

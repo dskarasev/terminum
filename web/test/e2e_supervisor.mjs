@@ -86,6 +86,8 @@ async function fixture(page, theme) {
     if (configuration.makesLive(suffix, method)) return json(route, { change: 8 });
     if (suffix === "/screen") return json(route, { project_name: "API service",
       ...scorecardFixture(DATE),
+      attention: [{ kind: "task", subject: "API-41", total: 1, evidence: [{ rule: "flow.starved", signal: "0" }] }],
+      experiments: [{ task: "API-42", metric: "echo_ms", status: "DONE", baseline: 70, goal: 50, observed: 43, samples: 2, verdict: "improved", commit: "a".repeat(40) }],
       agent_rates: [{ task_type: "Debt", agent: "mine", agent_name: "API agent",
         failure: SMALL_RATE, return: MISSING_RATE, questions: SMALL_RATE, cost: SMALL_RATE }],
       ...configuration.screen(),
@@ -161,6 +163,9 @@ async function settingsTab(page, { calls, refuseSave }, suffix, phone) {
     && await page.isVisible("#supervisorok") && await page.isHidden("#projectok"));
   check("AC-245 the off tab lists the holds that remain in force",
     await panel.getByText("The Supervisor is off. Holds still in effect: Integration queue paused · Run stopped · API-2.", { exact: true }).isVisible());
+  check("AC-298 the short form omits unused inputs", await panel.getByLabel("Code host").count() === 0
+    && await panel.getByText("Allocation target", { exact: true }).count() === 0);
+  await openGroup(page, "Advanced settings");
   await openGroup(page, "Tier agents and rounds");
   const small = panel.getByLabel("Small tier");
   check("AC-222 AC-237 a tier starts empty and offers only this project's pool; a round's time limit is 30 minutes",
@@ -201,7 +206,7 @@ async function settingsTab(page, { calls, refuseSave }, suffix, phone) {
   await openGroup(page, "Surface map");
   await surfacePreview(page, panel, calls, suffix, phone);
   await outsideSettings(page, panel, suffix, phone);
-  const charterBox = panel.locator('[data-section="Charter and allocation"]');
+  const charterBox = panel.locator('[data-section="Project charter"]');
   check("AC-284 a manager's charter draft is marked and its section opens for review",
     await charterBox.evaluate((box) => box.open) && await charterBox.getByText("The project's manager drafted this charter").isVisible());
   await templateDraft(page, panel, calls, suffix);
@@ -291,6 +296,10 @@ async function screen(page, suffix, phone) {
   const undo = hold.getByRole("button", { name: "RUN", exact: true });
   await undo.waitFor();
   await keep.waitFor();
+  check("AC-298 a verified experiment and grouped issue precede collapsed history",
+    await page.locator("#sv-experiments").getByText(/improved/).isVisible()
+    && await page.locator("#sv-attention a").first().getAttribute("href") === "/kanban/API-41"
+    && !await page.locator("#sv-signals").isVisible());
   await shot(page, `supervisor-holds-${suffix}`);
   check("AC-245 holds show their reason, signal and one undo with the incident's keys",
     await hold.getByText(LITERAL, { exact: true }).isVisible() && await hold.locator("img").count() === 0
@@ -323,6 +332,7 @@ async function screen(page, suffix, phone) {
   await wrong.focus();
   await wrong.press("Enter");
   await incidentHold.getByText(/^Marked wrong/).waitFor();
+  await page.locator("#sv-history > summary").click();
   const openedBreaker = page.locator("#sv-breakers details");
   await openedBreaker.getByText(/Breaker open/).click();
   check("AC-247 the screen shows open breakers and distinct outcomes by rule",

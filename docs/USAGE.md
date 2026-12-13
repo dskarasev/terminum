@@ -702,7 +702,7 @@ A missing record returns the task with the evidence and the review it needs. Rec
 review and queue the same commit again. The check is opt-in, uses the task's submitted
 diff, and works when the project runs at Advisor or Operator.
 
-**Open Supervisor screen** shows the project's incidents, scoreboard and signals. Open an indicator
+**Open Supervisor screen** groups open issues by subject. **Diagnostics and history** contains the scoreboard and signal archive. Open an indicator
 for its guard, any target you saved and missing inputs. The measured verdict uses the comparison and
 guard. Open a signal for the measurement, threshold and
 evidence. Use **More signals** to see older results and **Refresh** to see the
@@ -746,6 +746,31 @@ it. Run it yourself, or have the project's manager run it. Other tasks made by t
 carry a **Supervisor** mark; the project's **Auto-Dispatch** tab controls whether they can
 start automatically. The picker's round can read advisory ranks. A human or manager action on
 a task takes precedence over Supervisor actions for 24 hours.
+
+#### Measured repairs
+
+In the project's **Auto-Dispatch** tab choose a default worker, enable **Include Supervisor tasks**
+and **Repair measured regressions**, then save with Auto-Dispatch on. This permission starts off.
+It allows measured P1 repairs even with only P0 selected. The Supervisor must be on at Operator
+level with **Gate records** enabled under **Advanced settings**. Integration must be active
+with a Check command. The worker has 30 minutes. One repair runs at a time, at most two
+automatic starts per project in 24 hours within the normal dispatch quota.
+
+A second confirmed failure on the integration target can use its existing Dispatcher bug.
+The daily gate probe checks selected nightly steps, including Supervisor checks, single-task
+integration durations and the quiet timing run's debug measurements. The latter uses 200 keys
+and 20 private servers listing 10,000 files. Compare results on the same runner and load.
+A slowdown needs two samples at least 30% above the preceding three-sample median and
+a material absolute increase. The target is within 10% of that median.
+An unsuccessful or missing measurement cannot establish an improvement.
+
+**Measured improvements** links the task and shows the goal, baseline, published commit and
+latest observed result. Two qualifying samples after publication on the local first-parent
+line confirm a repair. This measures the outcome on that line, where later changes may also
+contribute. The probe checks up to 1,024 commits and 32 samples per metric.
+Review failed, edited or inconclusive work manually. A protected change requires a separate
+reviewed task. Switching off automatic repairs prevents new starts and publication of pending
+measured work. Running sessions remain available.
 
 #### Decisions and incident conversations
 

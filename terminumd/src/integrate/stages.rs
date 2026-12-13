@@ -210,6 +210,15 @@ fn ready(tx: &Transaction, task: &str) -> Result<(), String> {
 /// A task's tree made at its commit and its Prepare and Verify started there; one that cannot start goes back.
 fn start(store: &Store, runner: &dyn Runner, home: &Path, task: &str, project: &str, commit: &str, now: i64) -> Result<(), String> {
     let p = place(store, home, project)?;
+    if store.snapshot(SCHEMA_VERSION, |tx| crate::supervisor::experiments::measured(tx,task))? {
+        let result = super::engine::target_now(&p).and_then(|base| {
+            let fork = git::run(&p.repo, &["merge-base",&base,commit])?;
+            crate::supervisor::experiments::guard(store,project,&[task.to_owned()],&p.repo,fork.trim(),commit)
+        });
+        if let Err(why) = result {
+            return store.with(|tx| bs::give_back(tx,task,&why,Left::Red,now));
+        }
+    }
     let line = stages_line(&p.s.prepare, &p.s.verify, true);
     if line.is_empty() {
         return store.with(|tx| ready(tx, task));   // the settings changed since it was queued

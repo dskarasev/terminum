@@ -79,6 +79,7 @@ export async function liveSupervisor(page, opts) {
 
   await panel.getByRole("link", { name: "Open Supervisor screen" }).click();
   await page.getByRole("heading", { name: "Supervisor API · Supervisor" }).waitFor();
+  await page.locator("#sv-history > summary").click();
   await page.locator("#sv-signals summary").filter({ hasText: "reasonless_failures" }).click();
   await page.locator("#sv-signals details[open] .sv-evidence").waitFor();
   check("AC-223 the live screen shows the correct signal evidence and seven guarded indicators",

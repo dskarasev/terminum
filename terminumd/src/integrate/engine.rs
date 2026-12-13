@@ -84,8 +84,17 @@ fn start_next(store: &Store, home: &Path, project: &str, now: i64) -> Result<(),
     let p = place(store, home, project)?;
     // why the queue waits is said, never only logged (CLAUDE.md §1)
     let built = target_now(&p).and_then(|base| {
-        let queue = store.snapshot(SCHEMA_VERSION, |tx| bs::waiting(tx, project))?;
-        choose(&p.repo, &base, &queue, p.s.size()).map(|c| (base, c))
+        let (queue, size) = store.snapshot(SCHEMA_VERSION, |tx| {
+            let queue = bs::waiting(tx, project)?;
+            // Keep the entire queue visible for AC-189's ancestry test, even when isolating a repair.
+            for q in &queue {
+                if crate::supervisor::experiments::measured(tx, &q.task)? {
+                    return Ok((queue, 1));
+                }
+            }
+            Ok((queue, p.s.size()))
+        })?;
+        choose(&p.repo, &base, &queue, size).map(|c| (base, c))
     });
     store.with(|tx| match &built {
         Ok((base, choice)) => {
@@ -327,6 +336,9 @@ fn publish(store: &Store, p: &Place, b: Batch, now: i64) -> Result<(), String> {
     }
     if target != b.base {
         return again(store, p, &b, &target, now);
+    }
+    if let Err(why) = crate::supervisor::experiments::guard(store,&b.project,&b.tasks,&p.repo,&target,&candidate) {
+        return not_published(store,&b,&why,now);
     }
     if !p.s.publish.is_empty() {
         return store.with(|tx| bs::set_state(tx, b.id, "publishing", None, now));

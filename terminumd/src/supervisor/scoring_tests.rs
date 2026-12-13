@@ -56,7 +56,7 @@ fn ac213_single_task_verify_without_a_share_requires_hours_of_rework() {
 #[test]
 fn ac213_nightly_red_raises_scope_but_retries_alone_do_not() {
     let f = probing("subject-gate");
-    let gate = super::probe_gate::Gate { since: NOW - 90 * DAY, nightly_since: Some(NOW - 90 * DAY),
+    let gate = super::probe_gate::Gate { samples: Default::default(), history: vec![], since: NOW - 90 * DAY, nightly_since: Some(NOW - 90 * DAY),
         events: vec![super::probe_gate::GateEvent { at: NOW - 60, retried: 1, nightly_red: true }] };
     probes::tests::publish_sample(&f, probes::GATE, NOW - 10, serde_json::to_string(&gate).unwrap());
     let evaluation = f.live(Rule::Flaky, NOW);

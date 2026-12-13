@@ -113,7 +113,8 @@ pub(super) fn judge(tx: &Transaction, home: &Path, run: &Run, target: &str, code
         let words = format!("{failed} {how} on {at}: {id} stays open; terminumd runs them again when the target moves. Its log: {}", log.display());
         return if code == 1 {
             crate::supervisor::misses::target_red(tx, &run.project, &s.target, target, &run.task, None, now)?;
-            ops::notice(tx, DISPATCHER, id, &words, serde_json::json!({"target_red": true, "target_recheck": true}), now).map(drop)
+            ops::notice(tx, DISPATCHER, id, &words, serde_json::json!({"target_red": true, "target_recheck": true}), now)?;
+            crate::supervisor::experiments::confirmed_red(tx,&run.project,&run.task,&run.steps,now)
         } else { ops::comment(tx, DISPATCHER, id, &words, now).map(drop) };
     }
     let green: Option<(String, i64)> = tx.query_row("SELECT green_steps, green_at FROM integration_red WHERE project = ?1 AND green_at IS NOT NULL", [&run.project],

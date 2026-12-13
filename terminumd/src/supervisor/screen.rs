@@ -59,6 +59,8 @@ struct SignalPage {
 #[derive(Serialize)]
 struct Screen {
     project_name: String,
+    attention: Vec<serde_json::Value>,
+    experiments: Vec<serde_json::Value>,
     holds: Vec<super::holds::Hold>,
     breakers: Vec<super::breakers::Open>,
     outcomes: Vec<super::outcomes::Score>,
@@ -126,7 +128,7 @@ async fn screen(State(app): State<Shared>, Path(id): Path<String>, Query(query):
         let spending = round_spending::spending(tx, &id, at)?;
         let saved = settings::read(tx, &id)?.settings;
         let probes = if page.investigations_enabled { super::probes::statuses(tx, &id, at)? } else { Vec::new() };
-        Ok(Screen { project_name, scorecard: super::measures::read(tx, &id, at, &spending)?,
+        Ok(Screen { project_name, attention: attention(tx,&id,at)?, experiments: super::experiments::report(tx, &id)?, scorecard: super::measures::read(tx, &id, at, &spending)?,
             holds: super::holds::list(tx, &id)?,
             indicators: indicators(tx, &id, at, &saved)?,
             outside_indicators: outside_indicators::read(tx, &id, at, &saved.charter.outside_indicators)?,
@@ -196,4 +198,23 @@ async fn restore_breaker(State(app): State<Shared>, Path((project, id)): Path<(S
     }).await;
     if result.is_ok() { app.supervisor.wake(); }
     answer(result)
+}
+
+/// AC-298. Group active symptoms across detectors before pagination.
+/// Retain the full evidence and stable deep links in the history.
+pub(super) fn attention(tx: &Transaction, id: &str, at: i64) -> Result<Vec<serde_json::Value>, String> {
+    crate::tasks::ops::rows(tx, &format!("WITH live AS (
+      SELECT s.subject_kind kind, coalesce(t.slug,s.subject_id) subject, s.detector, s.fingerprint,
+        s.last_seen, json_extract(s.scores,'$.impact') impact
+      FROM supervisor_signals s LEFT JOIN tasks t ON s.subject_kind='task' AND t.project=s.project
+        AND (t.id=s.subject_id OR t.slug=s.subject_id)
+      WHERE s.project=?1 AND s.state IN ('new','raised','recurred','held') AND {}
+        AND (s.subject_kind!='task' OR (t.id IS NOT NULL AND t.archived_at IS NULL AND t.status!='DONE'))
+        AND {}
+    ) SELECT kind,subject,json_group_array(json_object('rule',detector,'signal',fingerprint)),count(*) OVER ()
+      FROM live GROUP BY kind,subject ORDER BY max(impact) DESC,max(last_seen) DESC,kind,subject LIMIT 50",
+        super::config_lifecycle::delivering_sql("s","?2"), super::digest::OPERATIONAL), (id,at), |r| Ok(serde_json::json!({
+            "kind":r.get::<_,String>(0)?, "subject":r.get::<_,String>(1)?,
+            "evidence": signals::decode::<serde_json::Value>(r,2)?, "total":r.get::<_,i64>(3)?
+        })))
 }

@@ -294,9 +294,18 @@ fn publish(tx: &Transaction, job: &Job, at: i64, result: Result<Observation, Fai
     };
     let id = tx.query_row("INSERT OR IGNORE INTO supervisor_probe_samples (project, source, config, at, state, data)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id",
-        (&job.project, job.source.name(), &job.config, at, state, data), |r| r.get::<_, i64>(0)).optional().map_err(sql)?;
+        (&job.project, job.source.name(), &job.config, at, state, &data), |r| r.get::<_, i64>(0)).optional().map_err(sql)?;
     let Some(id) = id else { return Ok(None); };
     let mut tasks = Vec::new();
+    if matches!(job.source, Source::Gate) {
+        if let Some(raw) = data {
+            let mut gate = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+            super::experiments::integration_times(tx,&job.project,&mut gate,at)?;
+            tasks.extend(super::experiments::observe(tx, &job.project, &gate, at)?);
+        } else {
+            super::experiments::invalidate(tx, &job.project)?;
+        }
+    }
     if let Source::Custom { feedback: Some(base), .. } = &job.source {
         for report in reports {
             tasks.extend(outside_feedback::publish(tx, &job.project, base, report, at)?);

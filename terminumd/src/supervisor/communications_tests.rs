@@ -142,6 +142,12 @@ fn ac243_digest_names_each_subject_once_with_its_link_and_leaves_resolved_out() 
             "User bug age 63 h", "signal=starved#signal-starved", "signal=bug-age", "recorded for review"] {
             assert!(lines[0].contains(said), "{said} in {body}");
         }
+        // AC-298. One operational issue, both links, then history alone on archival.
+        let issues = super::screen::attention(tx, PROJECT, NOW + 1)?;
+        assert_eq!(issues.len(),1);
+        assert_eq!(issues[0]["evidence"].as_array().unwrap().len(),2);
+        ops::archive(tx, "human", &task.id, true, NOW+2)?;
+        assert!(super::screen::attention(tx, PROJECT, NOW + 3)?.is_empty());
         assert!(!body.contains("gone"), "a resolved signal is no news: {body}");
         assert!(body.contains("The collector's last run:"), "{body}");
         Ok(())
