@@ -71,15 +71,18 @@ fn itself(e: &mut Value) -> Option<&mut Value> {
     Some(e)
 }
 
-/// Counts of one file: rewritten, dropped.
+/// Counts of one file.
 #[derive(Default)]
-pub struct Counts(pub usize, pub usize);
+pub struct Counts {
+    pub rewritten: usize,
+    pub dropped: usize,
+}
 
 impl Counts {
     pub fn fate(&mut self, fate: &Fate) {
         match fate {
-            Fate::To(_) => self.0 += 1,
-            Fate::Drop => self.1 += 1,
+            Fate::To(_) => self.rewritten += 1,
+            Fate::Drop => self.dropped += 1,
             Fate::Same => {}
         }
     }
@@ -96,8 +99,8 @@ pub fn edit(dir: &Path, file: &str, report: &mut Report, f: impl FnOnce(&mut Val
     if v != before {
         crate::config::write_private(&path, v.to_string().as_bytes()).map_err(|e| format!("{}: {e}", path.display()))?;
     }
-    report.add(file, "rewritten", n.0);
-    report.add(file, "dropped", n.1);
+    report.add(file, "rewritten", n.rewritten);
+    report.add(file, "dropped", n.dropped);
     Ok(())
 }
 
@@ -149,9 +152,9 @@ fn layout(v: &mut Value, map: &Map, private: &str, n: &mut Counts) -> Shown {
     }
     // members a file lacks stay absent
     for (id, entry) in v["servers"].as_object_mut().expect("an object").iter_mut() {
-        n.1 += entry.get_mut("sessions").map_or(0, |s| scoped_sessions(s, id, map));
+        n.dropped += entry.get_mut("sessions").map_or(0, |s| scoped_sessions(s, id, map));
     }
-    n.1 += v.get_mut("sessions").map_or(0, |s| scoped_sessions(s, private, map));
+    n.dropped += v.get_mut("sessions").map_or(0, |s| scoped_sessions(s, private, map));
     let mut servers = Object::new();
     for (id, mut entry) in std::mem::take(v["servers"].as_object_mut().expect("an object")) {
         let f = map.server(&id);

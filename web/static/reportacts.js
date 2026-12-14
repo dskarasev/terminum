@@ -28,12 +28,12 @@ function answerLine(f, r) {
   line.textContent = r.answering ? `${r.answering} is answering` : r.no_answer ?? "";
 }
 
-/** Report `r`'s footer: `kept`, the one standing, when it was built from the same fields (its answer's line written
+/** Report `r`'s footer: `standing`, when it was built from the same fields (its answer's line written
  *  anew), else a new one. `reopen()`: the pane reads its report again; `archive()`: the Inbox's delete with its Undo;
  *  `now()`: the report as last read, whose body a kept footer holds no copy of. */
-export function footer(r, kept, { reopen, archive, now }) {
+export function footer(r, standing, { reopen, archive, now }) {
   const key = JSON.stringify(viewOf(r));
-  const f = kept?.dataset.of === key ? kept : build(viewOf(r), { reopen, archive, now });
+  const f = standing?.dataset.of === key ? standing : build(viewOf(r), { reopen, archive, now });
   f.dataset.of = key;
   answerLine(f, r);
   return f;

@@ -45,7 +45,7 @@ fn settings_value(v: &mut Value, map: &Map, shown: &Shown, n: &mut Counts, notes
         return Err("settings.json is not an object".into());
     }
     let mut to_local: Vec<(String, Vec<String>)> = Vec::new();
-    let mut to_host: Vec<(String, Vec<String>)> = shown.iter().map(|(id, names)| (id.clone(), names.clone())).collect();
+    let mut to_host: Vec<(String, Vec<String>)> = shown.clone();
     let mut hosts = v["hosts"].as_object().cloned().unwrap_or_default();
     for (host, rec) in std::mem::take(&mut hosts) {
         let f = map.host(&host);
@@ -65,9 +65,9 @@ fn settings_value(v: &mut Value, map: &Map, shown: &Shown, n: &mut Counts, notes
     for (socket, list) in std::mem::take(&mut attach) {
         match map.server(&format!("{LOCAL}:{socket}")) {
             Fate::Same => _ = attach.insert(socket, list),
-            Fate::Drop => n.1 += 1,
+            Fate::Drop => n.dropped += 1,
             Fate::To(new) => {
-                n.0 += 1;
+                n.rewritten += 1;
                 to_host.push((new, crate::config::strings(&list)));
             }
         }
@@ -144,7 +144,7 @@ fn keys_inside(dir: &Path, map: &Map, report: &mut Report) -> Result<bool, Strin
     for file in ["quotes.json", "asked.json"] {
         edit(dir, file, report, |v, n| {
             object_keys(v, |k| map.key(k), n);
-            dropped += n.1;
+            dropped += n.dropped;
             left += v.as_object().map_or(0, |o| o.len());
         })?;
     }
@@ -155,8 +155,8 @@ fn keys_inside(dir: &Path, map: &Map, report: &mut Report) -> Result<bool, Strin
     array(&mut lines, |e| e.get_mut("key"), |k| map.key(k), &mut n);
     let out: String = lines.as_array().into_iter().flatten().map(|l| l.to_string() + "\n").collect();
     crate::config::write_private(&path, out.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))?;
-    report.add("ends.jsonl", "rewritten", n.0);
-    report.add("ends.jsonl", "dropped", n.1);
-    Ok((dropped + n.1 > 0 || map.unowned_goes()) && left + lines.as_array().map_or(0, Vec::len) == 0)
+    report.add("ends.jsonl", "rewritten", n.rewritten);
+    report.add("ends.jsonl", "dropped", n.dropped);
+    Ok((dropped + n.dropped > 0 || map.unowned_goes()) && left + lines.as_array().map_or(0, Vec::len) == 0)
 }
 

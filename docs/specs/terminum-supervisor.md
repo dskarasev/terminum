@@ -1247,6 +1247,7 @@ Scenario: AC-247 edge — one alert marked Wrong
   Given the owner uses This is wrong on an incident
   When code records the verdict
   Then that alert's rule opens its breaker immediately and a subsequent repeat becomes a card
+  And while any breaker is open the Supervisor screen opens with "Diagnostics and history" unfolded, the open breaker and its owner controls in view
 
 Scenario: AC-247 failure — autonomous reset
   Given a round or a config apply tries to close the breaker
@@ -1678,7 +1679,7 @@ terminumd owns the engine, evidence, permissions and state. Dispatcher owns roun
 
 ### State, collection and replay
 
-Keep public engine code and defaults in `terminumd/src/supervisor/`. Store settings, signals, register, ledger, case files and the baseline series with the project in the tasks store. Project-specific settings are the pack. The pack comprises the charter, parameters and mutes, probes, surface map, model tiers, budgets, language and communication settings. The private charter records mission, users, indicators, never list, priorities, allocation, surfaces and risk appetite. At a priority or allocation review date, ask once. A charter grants no tool access. Project memory holds indexed owner rulings, traps and lasting facts under the project's own rules. Signals and working state stay in the store.
+Keep public engine code and defaults in `terminumd/src/supervisor/`. Store settings, signals, register, ledger, case files and the baseline series with the project in the tasks store. Project-specific settings are the pack. The pack comprises the charter, parameters and mutes, probes, surface map, model tiers, language and communication settings. The private charter records mission, users, indicators, never list, priorities, allocation, surfaces and risk appetite. At a priority or allocation review date, ask once. A charter grants no tool access. Project memory holds indexed owner rulings, traps and lasting facts under the project's own rules. Signals and working state stay in the store.
 
 | Record | Fields |
 |---|---|
@@ -1727,7 +1728,7 @@ The collector runs off the async workers through a read-only store connection. E
 | `reports.critical`, `reports.unread_age`, `reports.follow_up_age` | A critical report unread, the owner's oldest unread report and a reply no agent answered. Store; detail in `terminum-reports.md` §9 (AC-276, AC-277). |
 | `owner.answer_latency`, `owner.priority_churn`, `owner.load` | Median or pending answers, changed priorities and stopped runs, and session switching, concurrency and off-hours. Store. |
 | `process.handoff_overdue`, `process.rules_growth` | Handoff or consolidation due and growth of rules without a check. Indexed project files and git probe respectively. |
-| `owner.rubber_stamp`, `process.rule_recurs` | The owner's latest choices on questions of one kind, the latest inside the window, taking the recommended option a configured number of times in a row (five by default), a question of one option (no choice) counting neither way; a recurrence of a fix in a prose retrospective. Recorded options and choice for the deterministic streak; budgeted judgment for prose. |
+| `owner.rubber_stamp`, `process.rule_recurs` | The owner's latest choices on questions of one kind, the latest inside the window, taking the recommended option a configured number of times in a row (five by default), a question of one option (no choice) counting neither way; a recurrence of a fix in a prose retrospective. Recorded options and choice for the deterministic streak; judgment for prose only in a round the owner starts (AC-233). |
 | `self.collector_dead`, `self.line_dead`, `self.round_failed`, `self.fights`, `self.unjudged` | Missed beats, channel failure, absent or refused results, overrides in 24 hours and mostly unjudgeable outcomes. Code. |
 
 `terminum supervisor replay` reads kept history without writing or starting an agent, even before the project is attached. It prints impact order, measures, input provenance and reasons for skips. Full event, run and usage history supports the store queries and recorded integration history. Probe, snapshot and counter replay starts with its first point. A stored model case can be rerun on request at a token cost. Replay reports possible firings across available history and tests quality only in labelled weeks with verdicts, misses or resolved problems. A week is labelled by a judged decision, a hold verdict on a firing the replay calculates again, a miss check or a confirmed fix, each counted by its latest judgment as of the replay time; the replay prints each labelled week, the rates with their 95% interval and n, and "insufficient labels" for a rate or a history without them, never a rate from calculable firings alone. For example, an output line can read `flow.failed_repeat API-41, 2 runs, threshold 2; impact 1` and a skipped line can read `drift.rule_break: Lint probe history is unavailable.`. Attaching uses the replay to populate high-impact problems. The read-only replay command prints its list without a quota or a pass threshold based on owner votes.
@@ -1947,7 +1948,7 @@ register, case files and baselines stay scoped to the project and out of tracked
 The threat model in [SECURITY.md](../../SECURITY.md) describes the residual access of a
 process running as the same user.
 
-The ledger is the audit record. Log stable event names with project and record IDs, decision, counts and reason codes; omit task bodies, command input, credentials and transcripts. For example, `level=warn event=supervisor.channel_failed project=API incident=27 channel=2 reason=timeout`. Operator-visible health is the last successful beat, skipped sources, refused findings, active incidents and holds, and both budgets. Bound collection batches and probe output, keep detector work off the async workers, enforce the minute incident target with an independent clock and use private seeded stores, tmux and command stand-ins for tests.
+The ledger is the audit record. Log stable event names with project and record IDs, decision, counts and reason codes; omit task bodies, command input, credentials and transcripts. For example, `level=warn event=supervisor.channel_failed project=API incident=27 channel=2 reason=timeout`. Operator-visible health is the last successful beat, skipped sources, refused findings, active incidents and holds. Bound collection batches and probe output, keep detector work off the async workers, enforce the minute incident target with an independent clock and use private seeded stores, tmux and command stand-ins for tests.
 
 ### Measured improvements (AC-298)
 
