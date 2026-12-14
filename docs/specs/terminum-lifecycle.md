@@ -730,6 +730,7 @@ Scenario: AC-104 edge — work not landed, untouched a week, is parked
   Then its folder is removed and its branch kept, and the sweep says "parked ahead: untouched 7 days; worktree.py add ahead --branch feat/ahead brings it back"
   And worktree.py list shows the branch as "(no tree)" with its commits not in origin/main and that command, which checks it out again in .worktrees/ahead
   And one with uncommitted work, ignored files that are not build output, or a process in it stays and is said; a detached tree (release, rehearse) is never parked
+  And a tree whose branch has no commit outside origin/main and main (one reset to main's history after its own commit) is never parked, however long untouched: its folder is the only place its work may still be
 
 Scenario: AC-104 edge — uncommitted work
   Given the worktree holds an uncommitted file
