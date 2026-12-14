@@ -43,7 +43,7 @@ pub fn read(tx: &Transaction, watched: &dyn Fn(&str) -> bool) -> Result<BTreeMap
     let (wait, scale, mut all) = (super::close_after(), super::scale(), BTreeMap::new());
     for r in runs::live(tx)? {
         let Some(key) = r.pane_key.clone() else { continue };
-        if r.is_starting() || !plan::finished(&r.status) || runs::others_open(tx, &key, &r.task)? {
+        if r.is_starting() || !plan::finished(&r.status) || runs::others_open(tx, &r)? {
             continue;
         }
         let at = (!watched(&key)).then(|| r.last_walk + plan::close_left(&r) / scale);

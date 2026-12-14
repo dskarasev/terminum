@@ -132,6 +132,34 @@ async fn ac157_run_cancels_a_waiting_close_already_decided() {
     assert!(s.pane_stands(), "RUN's answer still has its pane");
 }
 
+/// AC-125, AC-185: a task taken separately after the walk decided still keeps the pane open.
+#[tokio::test]
+async fn ac185_a_separate_task_keeps_a_waiting_pane_open() {
+    let s = Stage::new("separate-task", Phase::Working, "WAIT FOR HUMAN").await.expect("private tmux starts");
+    s.app.tasks.with(|tx| runs::change(tx, &s.run.id, |r| {
+        r.asked = true;
+        r.agent_session = Some("fake-1".into());
+    }).map(drop)).unwrap();
+    let waiting = s.now();
+    assert!(plan::asked_closes(&waiting));
+    let decided = Instant::now();
+    let key = s.server.key(&s.pane);
+    let extra = s.app.tasks.with(|tx| {
+        let task = ops::create(tx, HUMAN, ops::NewTask { title: "Taken separately".into(), ..Default::default() }, 1)?;
+        ops::link(tx, HUMAN, &task.id, Some(&key), 2)?;
+        assert!(runs::others_open(tx, &waiting)?);
+        Ok(task.id)
+    }).unwrap();
+    let still = |_: &rusqlite::Transaction, r: &Run| Ok(plan::asked_closes(r));
+    assert!(close(&s.app, &waiting, (&s.server, &s.pane), "closed", false, decided, still).await.unwrap().is_some());
+    assert!(s.pane_stands());
+
+    s.app.tasks.with(|tx| ops::link(tx, HUMAN, &extra, None, 3)).unwrap();
+    assert_eq!(close(&s.app, &waiting, (&s.server, &s.pane), "closed", false, Instant::now(), still).await, Ok(None));
+    assert!(!s.pane_stands());
+    assert_eq!(s.now().status, "WAIT FOR HUMAN");
+}
+
 /// What a pane drawn by `printf` shows once it has drawn: an empty screen reads as nothing known.
 async fn settled(server: &Arc<Server>, pane: &str) -> Result<Screen, String> {
     let until = tokio::time::Instant::now() + Duration::from_secs(3);

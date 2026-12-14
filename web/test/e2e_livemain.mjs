@@ -5,7 +5,7 @@
 // `node web/test/e2e_live.mjs main chromium`.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { boardKit, cardInSight, dropCard, pressRun } from "./boardkit.mjs";
+import { boardKit, cardInSight, dropCard, lastRunOf, paneAlive, pressRun } from "./boardkit.mjs";
 import { check, until } from "./check.mjs";
 
 const FAKE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../scripts/fake_agent.py");
@@ -55,4 +55,30 @@ export async function liveMain(page, live) {
   const said = async (id) => (await task(id)).history.filter((e) => e.kind === "comment" && e.text === "FINISHES").length;
   const kept = [await said(main), await said(b)];
   check("AC-185 the press's message is kept on each of its tasks", kept[0] === 1 && kept[1] === 1, kept.join(" "));
+
+  const waiting = await made("Main with a question");
+  const asks = await made("Asking subtask", { parent: waiting });
+  const peer = await made("Waiting subtask", { parent: waiting });
+  const ids = [waiting, asks, peer];
+  const allHave = async (status) => (await Promise.all(ids.map((id) => has(id, status)))).every(Boolean);
+  const askedRun = await j(`/api/tasks/${waiting}/run`, "POST", { agent, comment: "QUESTIONS" });
+  check("AC-185 the asking group starts", !!askedRun.run, JSON.stringify(askedRun));
+  check("AC-185 a question on a subtask moves the group into WAIT FOR HUMAN",
+    await allHave("WAIT FOR HUMAN"));
+  const question = (await task(asks)).asked;
+  const runState = () => lastRunOf(live.app, waiting, "r.state, r.pane_key, r.agent_session, r.asked, r.turn_ended, r.open_tools, r.closing_for");
+  const before = runState();
+  const closed = await until(() => runState()?.state === "closed", 15000);
+  check("AC-185 the waiting group's pane closes and the dispatcher releases the run",
+    closed && !paneAlive(live.tmux, before.pane_key.split(":").at(-1)), JSON.stringify(runState()));
+  if (!closed) return;
+  const after = await Promise.all(ids.map(task));
+  check("AC-185 closing preserves WAIT FOR HUMAN and the same question",
+    after.every((t) => t.status === "WAIT FOR HUMAN" && t.run_holds === null) && !!question && after[1].asked === question);
+
+  await j(`/api/tasks/${asks}/comments`, "POST", { text: "Use v2." });
+  const resumed = await j(`/api/tasks/${waiting}/run`, "POST", { agent, comment: "FINISHES" });
+  check("AC-185 the waiting group's RUN is accepted", !!resumed.run, JSON.stringify(resumed));
+  check("AC-185 RUN resumes the same conversation and finishes the waiting group",
+    await allHave("DONE") && !!before.agent_session && runState()?.agent_session === before.agent_session);
 }

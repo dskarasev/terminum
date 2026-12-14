@@ -43,7 +43,7 @@ pub(super) fn start_deferred(app: &Shared, id: String, actions: Vec<Later>) -> O
 
 /// Closes the pane: its mark checked just before; `keep`: the screen's last 200 rows stay on the task. Last of all,
 /// under the pane's typing queue through tmux's kill: no human's input since `at` (what decided it was read), and
-/// `still`, of the run as it stands; else it stays, and why comes back. tmux refusing: one more try at the next beat,
+/// `still`, of the run as it stands, and no open task taken separately; else it stays, and why comes back. tmux refusing: one more try at the next beat,
 /// then it stays and says so (AC-125, AC-131).
 pub(super) async fn close(app: &Shared, run: &Run, (server, pane): (&Arc<Server>, &str), words: &str, keep: bool, at: Instant, still: fn(&rusqlite::Transaction, &Run) -> Result<bool, String>) -> Result<Option<String>, String> {
     start::is_marked(server, pane, &run.id).await?;
@@ -64,7 +64,10 @@ pub(super) async fn close(app: &Shared, run: &Run, (server, pane): (&Arc<Server>
     // a human's keys, RUN or a human's prompt may have come since the walk decided: read again, last of all (AC-131)
     let Some(_held) = app.inputs.act_queue(server, pane, &server.key(pane), at).await else { return Ok(Some("a human typed in it".into())) };
     let wanted = run.id.clone();
-    if !store(app, move |tx| still(tx, &runs::by_id(tx, &wanted)?)).await? {
+    if !store(app, move |tx| {
+        let r = runs::by_id(tx, &wanted)?;
+        Ok(still(tx, &r)? && !runs::others_open(tx, &r)?)
+    }).await? {
         return Ok(Some("it is no longer idle".into()));
     }
     let (id, words) = (run.id.clone(), words.to_string());

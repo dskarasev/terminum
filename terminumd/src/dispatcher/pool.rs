@@ -32,7 +32,7 @@ pub struct Holder {
 /// Whether a session may be closed for a slot, as the store knows it: its run idle (`plan::idle_holder`) and
 /// no task taken in it still open. What its pane shows is read just before the close.
 pub fn closable(tx: &Transaction, r: &Run) -> Result<bool, String> {
-    Ok(plan::idle_holder(r) && !r.pane_key.as_deref().map_or(Ok(false), |key| runs::others_open(tx, key, &r.task))?)
+    Ok(plan::idle_holder(r) && !runs::others_open(tx, r)?)
 }
 
 /// A holder and what it does, as the store knows it, in the words of a limit (AC-141): only one "idle" can be closed for
